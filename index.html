@@ -113,6 +113,8 @@ input:focus{outline:none;border-color:var(--acc)}
 .chk{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
 .chk:last-child{border:0}
 .tweet{min-height:60px}
+.chartBox{width:100%;height:440px;border:0;border-radius:10px;background:var(--bg2);display:block}
+@media(max-width:720px){.chartBox{height:380px}}
 .addr{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 
 /* sessions block */
@@ -479,7 +481,7 @@ async function loadInsiders(addr,sym,sup,dec,dev){const box=$('#insBox');if(!box
     ${nodes.map(x=>{const pctH=sup?(x.holdings||0)/10**dec/sup*100:null;const fund=src.has(x.id);
       return`<div class="li" style="padding:6px 0"><div class="grow"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(short(x.id))}</a> ${x.id===dev?'<span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">Dev</span> ':''}${devLinked.has(x.id)?'<span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">Linked to dev</span> ':''}${fund?'<span class="pill y">Funder</span>':''}<br><small>${pctH!=null?(pctH>0?pctH.toFixed(2)+'% of supply':'sold / holds none'):''}</small></div><a class="btn g" style="height:28px" href="https://solscan.io/account/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">Solscan</a>${trackBtn(x.id,sym+(x.id===dev?' dev':devLinked.has(x.id)?' dev-linked':fund?' insider funder':' insider'))}</div>`}).join('')}</div>`}).join('')+'<div class="note">Wallets RugCheck found linked by transfers, usually one funder and the wallets it sent money to. Tap an address for its GMGN profile, or + Track to follow it.</div>'}
 async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.innerHTML='<div class="card warn">That does not look like a Solana token address.</div>';return}
-  quiet=quiet&&curTok===addr;curTok=addr;const keepTweet=quiet?$('#tweetBox'):null;const sy=scrollY;
+  quiet=quiet&&curTok===addr;curTok=addr;const keepTweet=quiet?$('#tweetBox'):null;const keepChart=quiet?$('#chartFrame'):null;const sy=scrollY;
   if(!quiet)out.innerHTML='<div class="card loading">Checking price, DEX paid, RugCheck, holders and the linked tweet…</div>';else{const b=$('#tokRefresh');if(b){b.disabled=true;b.textContent='Refreshing…'}}const e=encodeURIComponent(addr);
   const [pairs,orders,rep]=await Promise.all([dsTokens([addr]),j('https://api.dexscreener.com/orders/v1/solana/'+e).catch(()=>null),j(`https://api.rugcheck.xyz/v1/tokens/${e}/report`,{},15000).catch(()=>null)]);
   const p=pairs[addr];const sym=p?.baseToken?.symbol||rep?.tokenMeta?.symbol||short(addr);const name=p?.baseToken?.name||rep?.tokenMeta?.name||'';
@@ -525,6 +527,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
      <div class="stat"><span>5m / 1h / 6h</span><b style="font-size:13px">${pct(p.priceChange?.m5)} ${pct(p.priceChange?.h1)} ${pct(p.priceChange?.h6)}</b></div>
      <div class="stat"><span>Buys / sells 1h</span>${bsBar(h1)}</div></div>`:'<p class="warn" style="margin:12px 0 0">No trading pair on DexScreener yet. It may still be on the Pump.fun curve.</p>'}
   </div>
+  <div class="card" style="margin-top:12px;padding:10px" id="chartCard">${p?.pairAddress?`<iframe class="chartBox" id="chartFrame" title="${esc(sym)} chart" loading="lazy" src="https://dexscreener.com/solana/${encodeURIComponent(p.pairAddress)}?embed=1&loadChartSettings=0&trades=0&tabs=0&info=0&chartLeftToolbar=0&chartTheme=dark&theme=dark&chartStyle=1&chartType=usd&interval=1"></iframe>`:`<div class="empty">No chart yet: DexScreener hasn't indexed this token. <a class="btn g" href="https://pump.fun/coin/${encodeURIComponent(addr)}" target="_blank" rel="noopener">Chart on Pump.fun</a> <a class="btn g" href="https://gmgn.ai/sol/token/${encodeURIComponent(addr)}" target="_blank" rel="noopener">Chart on GMGN</a></div>`}</div>
   ${verdict}
   <div class="cols">
    <div style="display:grid;gap:12px;align-content:start">
@@ -546,6 +549,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
     <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}${follows[rep.creator]?`<p style="font-size:13px;color:#b3a8ff"><b>You follow this dev</b>${follows[rep.creator].from?' (from '+esc(follows[rep.creator].from)+')':''}.</p>`:''}${ruggers[rep.creator]?`<p class="down" style="font-size:13px"><b>On your rugger list:</b> ${ruggers[rep.creator].tokens.map(t=>esc(t.sym||short(t.mint))+' ('+esc(t.why)+')').join(', ')}</p>`:''}${devPct===0?'<p style="font-size:13px;margin:6px 0 0;color:#b3a8ff">Dev has sold out. They can no longer dump on holders; many traders wait for this before buying.</p>':''}${(rep.creatorTokens||[]).length?`<p style="font-size:13px;margin:8px 0 4px"><b>${rep.creatorTokens.length}</b> other tokens by this dev:</p>${rep.creatorTokens.slice(0,6).map(t=>`<div class="chk"><a href="#" data-a="${esc(t.mint||'')}">${esc(short(t.mint||''))}</a><span class="num mute">${t.marketCap!=null?usd(t.marketCap):''}</span></div>`).join('')}`:''}<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">Dev on GMGN</a><button class="${follows[rep.creator]?'':'g'}" id="followBtn" ${follows[rep.creator]?'':'style="color:#b3a8ff"'}>${follows[rep.creator]?'★ Following dev':'☆ Follow dev'}</button>${ruggers[rep.creator]?`<button class="g" id="unflagBtn">Remove from rugger list</button>`:`<button class="g" id="flagBtn" style="color:var(--down)">Flag dev as rugger</button>`}</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
    </div>
   </div>`;
+  if(keepChart&&$('#chartFrame'))$('#chartFrame').replaceWith(keepChart);
   if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
   $('#tokRefresh').onclick=()=>lookup(addr,true);
