@@ -740,7 +740,7 @@ async function loadCoin(id,quiet){const out=$('#coinOut');if(!quiet)out.innerHTM
   const ch=k=>m['price_change_percentage_'+k+'_in_currency']?.usd??m['price_change_percentage_'+k];
   const fromAth=m.ath_change_percentage?.usd;const desc=String(c.description?.en||'').replace(/<[^>]*>/g,'').split(/\n\s*\n/)[0].slice(0,600);
   const links=[[c.links?.homepage?.[0],'Website'],[c.links?.twitter_screen_name?`https://x.com/${c.links.twitter_screen_name}`:null,'X'],[c.links?.subreddit_url,'Reddit'],[(c.links?.blockchain_site||[]).find(okUrl),'Explorer'],[`https://www.coingecko.com/en/coins/${encodeURIComponent(id)}`,'CoinGecko']].filter(([u])=>okUrl(u));
-  const sig=(l,v,st,sub)=>`<div class="sig ${st||''}"><span>${l}</span><b class="num">${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;const st=v=>v==null?'':v>=0?'g':v>=-10?'y':'r';
+  const sig=(l,v,st,sub)=>`<div class="sig ${st||''}"><span>${l}</span><b class="num">${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;const st=v=>v==null||Math.abs(v)<0.5?'':v>=0?'g':v>=-10?'y':'r';
   const inMine=myCoins.includes(id);
   out.innerHTML=`<div class="tokbar"><div class="thead"><div class="av" style="background:var(--hover);border-radius:50%">${okUrl(c.image?.large)?`<img src="${esc(c.image.large)}" alt="">`:esc((c.symbol||'?')[0])}</div><div style="flex:1;min-width:160px"><h2>${esc(c.name)} <span class="mute" style="font-weight:500;font-size:15px">${esc(String(c.symbol||'').toUpperCase())}</span> ${c.market_cap_rank?`<span class="pill n">#${c.market_cap_rank}</span>`:''}</h2>${sol?`<div class="addr">${esc(sol)}</div>`:''}</div>
     <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:700">${usd(U('current_price'))}</div><div class="mute" style="font-size:12px">${pct(ch('24h'))} 24h</div></div>
@@ -762,8 +762,8 @@ async function loadCoin(id,quiet){const out=$('#coinOut');if(!quiet)out.innerHTM
    <div class="card"><h3>Links</h3><div class="links" style="margin-top:0">${links.map(([u,n])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${c.genesis_date?`<p class="mute" style="font-size:13px">Launched ${esc(c.genesis_date)}</p>`:''}${sol?'<p class="note">This coin has a Solana token: use Token checks for holders, insiders and the verdict.</p>':''}</div>
   </div>`;
   $('#coinDays').querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{COIN.days=b.dataset.cd;put('coinDays',COIN.days);$('#coinDays').querySelectorAll('[data-cd]').forEach(x=>x.classList.toggle('cur',x===b));coinChart(id)});
-  coinChart(id)}
-async function coinChart(id){const box=$('#coinChart');if(!box)return;let d;try{d=await cgGet(`chart:${id}:${COIN.days}`,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=${COIN.days}`)}catch(e){box.innerHTML='<div class="empty">Chart busy, try again shortly.</div>';return}
+  setTimeout(()=>coinChart(id),1500)}
+async function coinChart(id,tries=0){const box=$('#coinChart');if(!box)return;let d;try{d=await cgGet(`chart:${id}:${COIN.days}`,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=${COIN.days}`)}catch(e){if(tries<3&&curCoin===id){box.innerHTML='<div class="loading">CoinGecko is busy, retrying the chart…</div>';setTimeout(()=>coinChart(id,tries+1),6000*(tries+1))}else box.innerHTML='<div class="empty">Chart unavailable right now (CoinGecko free limit). Tap a time frame to retry.</div>';return}
   const pts=(d.prices||[]).filter(p=>p[1]!=null);if(pts.length<2){box.innerHTML='<div class="empty">No chart data.</div>';return}
   const draw=()=>{const W=box.clientWidth||600,H=260,pl=8,pr=64,pt=10,pb=22;const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);const x0=xs[0],x1=xs[xs.length-1],y0=Math.min(...ys),y1=Math.max(...ys),yr=y1-y0||1;
     const X=t=>pl+(t-x0)/(x1-x0)*(W-pl-pr),Y=v=>pt+(1-(v-y0)/yr)*(H-pt-pb);const up=ys[ys.length-1]>=ys[0];const c=up?'var(--up)':'var(--down)';
