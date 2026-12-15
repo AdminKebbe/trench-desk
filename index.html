@@ -12,6 +12,7 @@
 :root{color-scheme:dark;--bg:#0b0d10;--bg2:#111419;--card:#151920;--hover:#1b2029;--line:#222832;--ink:#e8eaed;--mute:#7c8592;--dim:#525a66;
 --up:#2ee59d;--down:#ff5c6c;--warn:#ffb547;--acc:#2ee59d;--acc2:#8b7cff;--r:12px;--side:76px}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
@@ -431,7 +432,7 @@ async function runners(){try{const [top,latest,prof]=await Promise.all([j('https
   const addrs=[...top,...latest,...prof].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);const m=await dsTokens(addrs.slice(0,90));homePairs=Object.values(m);if(!homePairs.length)throw 0;
   const run=homePairs.filter(p=>(p.liquidity?.usd||0)>5000).sort((a,b)=>(b.priceChange?.h24||0)-(a.priceChange?.h24||0)).slice(0,6);
   $('#runners').innerHTML=run.length?RH.replace('>1h<','>24h<')+run.map(p=>tokenRow(p,{ch:'h24'})).join(''):'<div class="empty">Nothing to show.</div>';
-  const bad=homePairs.filter(p=>(p.priceChange?.h24??0)<=-70||((p.liquidity?.usd??1)<1500&&(p.volume?.h24||0)>20000)).slice(0,6);
+  const bad=homePairs.filter(p=>p.liquidity?.usd!=null&&(p.priceChange?.h24??0)<=-70||(p.liquidity?.usd!=null&&p.liquidity.usd<1500&&(p.volume?.h24||0)>20000)).slice(0,6);
   $('#rugs').innerHTML=bad.length?bad.map(p=>`<div class="li" data-a="${esc(p.baseToken.address)}" style="cursor:pointer">${avatar(p,p.baseToken.symbol)}<div class="grow"><b>${esc(p.baseToken.symbol)}</b><br><small>liq ${usd(p.liquidity?.usd)}</small></div>${pct(p.priceChange?.h24)}</div>`).join('')+'<div class="note">Promoted tokens that fell 70%+ in 24h or had liquidity pulled.</div>':'<div class="empty up">No big collapses among promoted tokens right now.</div>'}
   catch(e){$('#runners').innerHTML=$('#rugs').innerHTML='<div class="empty">DexScreener unavailable right now.</div>'}}
 async function refreshWatch(){const boxes=[$('#watchBox'),$('#watchFull')];if(!watch.length){boxes.forEach(b=>b.innerHTML='<div class="empty">Empty. Tap ☆ on any token to add it.</div>');return}
