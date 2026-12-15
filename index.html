@@ -256,7 +256,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="grid" style="margin-top:12px">
     <div class="card" id="walDetailCard" hidden style="grid-column:1/-1;min-width:0"><div class="hd" style="margin:0 0 8px"><h3 id="walDetailHd" style="margin:0"></h3><div style="display:flex;gap:6px"><button class="g" id="walDetRef">⟳</button><button class="g" id="walDetClose">Close</button></div></div><div id="walDetail"></div></div>
     <div class="card"><h3>Tracked wallets</h3><div id="walList"></div></div>
-    <div class="card" style="grid-column:span 2;min-width:0"><h3>Latest buys</h3><div id="walActivity"></div></div>
+    <div class="card" style="grid-column:span 2;min-width:0"><h3>Activity <span class="mute" style="font-weight:500;font-size:12px">buys, sells and tokens received</span></h3><div class="chips" id="walActChips" style="margin-bottom:6px"></div><div id="walActivity"></div></div>
     <div class="card"><h3>Followed devs <span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">launch alerts</span></h3><div id="followList"></div></div>
     <div class="card"><h3>Rugger list <span class="pill r">devs to avoid</span></h3><div id="rugList"></div></div>
   </div>
@@ -537,7 +537,7 @@ function tagHtml(m){const out=[];if(m.pool)out.push(`<span class="pill n">${esc(
 function wRow(m){const open=WS.open?.has(m.id);return`<div class="wrow" style="flex-wrap:wrap"><div class="grow" style="min-width:0"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">${esc(short(m.id))}</a><div class="tags">${tagHtml(m)}</div>${m.note?`<small class="mute">${esc(m.note)}</small>`:''}${m.pool?'':`<div class="trs">${trSummary(m)}</div>`}</div><span class="num pc">${m.pct>0?(m.pct>=1?m.pct.toFixed(2):m.pct.toFixed(3))+'%':'<span class="dim">0%</span>'}</span>${m.pool?'':`<button class="x" data-trades="${esc(m.id)}" title="When they bought and for how much">${open?'Hide':'Trades'}</button>`}${m.pool?'':trackBtn(m.id,WS.sym+(m.tags.has('dev')?' dev':m.tags.has('famous')?' '+kolOf(m.id):m.tags.has('sniper')?' sniper':m.tags.has('insider')?' insider':' holder'))}${open?`<div style="flex-basis:100%">${trList(m)}</div>`:''}</div>`}
 const TRC={};const trKey=id=>WS.addr+':'+id;
 const mcAt=(sol,tok)=>tok&&WS.sup&&solPx?Math.abs(sol)/Math.abs(tok)*WS.sup*solPx:null;
-const sinceL=ts=>WS.launch&&ts?(ts-WS.launch<0?'before pair':ts-WS.launch<120?Math.round(ts-WS.launch)+'s after launch':ago((ts-WS.launch)*1000)+' after launch'):'';
+const sinceL=ts=>WS.launch&&ts?(ts-WS.launch<-3?'before launch':ts-WS.launch<120?Math.round(ts-WS.launch)+'s after launch':ago((ts-WS.launch)*1000)+' after launch'):'';
 function trSummary(m){const r=TRC[trKey(m.id)];if(!r)return m.tags.size&&!m.pool?'<small class="dim">Loading trades…</small>':'';if(r.loading)return'<small class="dim">Loading trades…</small>';if(r.err)return'<small class="dim">Trades unavailable</small>';
   if(r.none)return'<small class="mute">No token account: never bought, or sold out and closed it</small>';
   const L=r.list,buys=L.filter(x=>x.side==='Buy'),sells=L.filter(x=>x.side==='Sell'),recv=L.filter(x=>x.side==='Received');const b=buys.reduce((s,x)=>s+Math.abs(x.sol),0),sl=sells.reduce((s,x)=>s+Math.abs(x.sol),0);const f=L[0];
@@ -582,7 +582,7 @@ async function scanWallets(W){const note=$('#scanNote');if(!note)return;
   const C=scanWallets.c||(scanWallets.c={});if(C[W.addr]&&Date.now()-C[W.addr]<300000){note.textContent='Sniper and bot tags checked in the last 5 minutes.';return}
   const todo=W.holders.filter(h=>!h.pool).slice(0,20);let done=0;note.textContent=`Checking ${todo.length} wallets for snipers and bots…`;
   const one=async h=>{const t={};try{
-      if(W.launch&&h.acc){const s=await rpc('getSignaturesForAddress',[h.acc,{limit:1000}]);if(s?.length&&s.length<1000){const f=s[s.length-1].blockTime;if(f){const d=f-W.launch;if(d<=15){t.sniper=1;t.note=`First buy ${Math.max(0,Math.round(d))}s after launch`}}}}
+      if(W.launch&&h.acc){const s=await rpc('getSignaturesForAddress',[h.acc,{limit:1000}]);if(s?.length&&s.length<1000){const f=s[s.length-1].blockTime;if(f){const d=f-W.launch;if(d>=-3&&d<=15){t.sniper=1;t.note=`First buy ${Math.max(0,Math.round(d))}s after launch`}}}}
       const o=await rpc('getSignaturesForAddress',[h.id,{limit:300}]);if(o?.length){const span=(o[0].blockTime||0)-(o[o.length-1].blockTime||0);
         if(o.length>=300&&span<3600){t.bot=1;t.note=(t.note?t.note+' · ':'')+`300+ transactions in ${Math.max(1,Math.round(span/60))} min`}
         else if(o.length<300&&W.launch&&(o[o.length-1].blockTime||0)>W.launch-86400){t.fresh=1;t.note=(t.note?t.note+' · ':'')+`Wallet first used ${ago(Date.now()-o[o.length-1].blockTime*1000)} ago`}}
@@ -682,7 +682,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
   $('#tokRefresh').onclick=()=>lookup(addr,true);
-  {const prev=WS&&WS.addr===addr?WS:null;WS={open:prev?.open||new Set(),addr,sym,sup,dec,dev:rep?.creator||null,launch:p?.pairCreatedAt?p.pairCreatedAt/1000:null,filter:prev?.filter||'all',nets:prev?.nets||null,tags:prev?.tags||{},holders:allH.slice(0,40).map(h=>{const k=kaOf(h);return{id:h.owner||h.address,acc:h.address,pct:+h.pct||0,pool:isPool(h),poolName:isPool(h)?(k?.name||'Pool'):'',insider:!!h.insider}})};renderWal()}
+  {const prev=WS&&WS.addr===addr?WS:null;WS={open:prev?.open||new Set(),addr,sym,sup,dec,dev:rep?.creator||null,launch:(()=>{const c=[p?.pairCreatedAt?p.pairCreatedAt/1000:null,rep?.detectedAt?Date.parse(rep.detectedAt)/1000:null].filter(x=>x>0);return c.length?Math.min(...c):null})(),filter:prev?.filter||'all',nets:prev?.nets||null,tags:prev?.tags||{},holders:allH.slice(0,40).map(h=>{const k=kaOf(h);return{id:h.owner||h.address,acc:h.address,pct:+h.pct||0,pool:isPool(h),poolName:isPool(h)?(k?.name||'Pool'):'',insider:!!h.insider}})};renderWal()}
   loadInsiders(addr,sym,sup,dec,rep?.creator,WS.holders);
   $('#followBtn')&&($('#followBtn').onclick=()=>{followDev(rep.creator,sym);lookup(addr,true)});
   $('#flagBtn')&&($('#flagBtn').onclick=()=>{flagDev(rep.creator,{mint:addr,sym,why:'flagged by you',manual:true,t:Date.now()});toast('Dev added to your rugger list');lookup(addr)});
@@ -984,21 +984,30 @@ async function rpc(method,params){const r=await j(S.rpc||'https://solana-rpc.pub
 function renderWallets(){renderRuggers();renderFollows();$('#walList').innerHTML=wallets.length?wallets.map((w,i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc((w.name||'W').slice(0,1).toUpperCase())}</div><div class="grow"><b>${esc(w.name||'Wallet')}</b><br><small class="addr">${esc(short(w.addr))}</small></div><button class="g" data-wdet="${esc(w.addr)}" style="height:32px">Details</button><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">GMGN</a><button class="x" data-wrm="${i}" aria-label="Stop tracking">✕</button></div>`).join(''):'<div class="empty">No wallets yet.</div>';
   document.querySelectorAll('[data-wrm]').forEach(b=>b.onclick=()=>{wallets.splice(+b.dataset.wrm,1);put('wallets',wallets);renderWallets()});
   document.querySelectorAll('[data-wdet]').forEach(b=>b.onclick=()=>{walDetail(b.dataset.wdet);$('#walDetailCard').scrollIntoView({behavior:'smooth',block:'start'})});
-  $('#walActivity').innerHTML=walAct.length?walAct.slice(0,30).map(a=>`<div class="li" data-a="${esc(a.mint)}" style="cursor:pointer"><span class="pill g">Buy</span><div class="grow"><b>${esc(a.sym||short(a.mint))}</b> <small>by ${esc(a.w)} · ${ago(Date.now()-a.t)} ago</small></div><span class="num">${usd(a.mc)}</span>${a.inRange?'<span class="pill y">In range</span>':''}</div>`).join(''):`<div class="empty">${wallets.length?'No buys seen yet. Checks run every 2 minutes while the dashboard is open.':'Add a wallet to start.'}</div>`}
+  const AF=renderWallets.f||'all';$('#walActChips').innerHTML=[['all','All'],['Buy','Buys'],['Sell','Sells'],['Received','Received']].map(([k,n])=>`<button class="chip${AF===k?' cur':''}" data-waf="${k}">${n}</button>`).join('');document.querySelectorAll('[data-waf]').forEach(b=>b.onclick=()=>{renderWallets.f=b.dataset.waf;renderWallets()});
+  const AL=walAct.filter(a=>AF==='all'||a.side===AF||(AF==='Received'&&a.side==='Received')||(!a.side&&AF==='Buy'));
+  $('#walActivity').innerHTML=AL.length?AL.slice(0,40).map(a=>{const sd=a.side||'Buy';return`<div class="li" data-a="${esc(a.mint)}" style="cursor:pointer;align-items:flex-start"><span class="pill ${sd==='Buy'?'g':sd==='Sell'?'r':'y'}" style="margin-top:2px">${sd}</span><div class="grow"><b>${esc(a.sym||short(a.mint))}</b> <small>by ${esc(a.w)}</small><br><small>${new Date(a.t).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} · ${ago(Date.now()-a.t)} ago${a.sol?` · <b class="${sd==='Sell'?'down':'up'}">${a.sol.toFixed(2)} SOL</b>`:''}${a.mcThen?` at <b>${usd(a.mcThen)}</b> mcap`:''}${sd==='Received'?' · <span class="warn">no SOL paid</span>':''}${sd==='Sell'&&a.left===0?' · sold all':''}</small></div><div style="text-align:right"><small class="mute">now</small><br><span class="num">${usd(a.mc)}</span></div>${a.inRange?'<span class="pill y">In range</span>':''}${a.sig?`<a href="https://solscan.io/tx/${encodeURIComponent(a.sig)}" target="_blank" rel="noopener" data-stop style="font-size:12px">tx</a>`:''}</div>`}).join(''):`<div class="empty">${wallets.length?'No activity yet. Checks run every 2 minutes while the dashboard is open.':'Add a wallet to start.'}</div>`}
 $('#walForm').onsubmit=e=>{e.preventDefault();const a=$('#walAddr').value.trim();if(!isAddr(a)){toast('Not a Solana wallet address');return}
   if(wallets.some(w=>w.addr===a)){toast('Already tracked');return}wallets.push({addr:a,name:$('#walName').value.trim(),seen:[]});put('wallets',wallets);$('#walAddr').value=$('#walName').value='';renderWallets();checkWallets()};
 let walBusy=false;
 $('#walDetClose').onclick=()=>{walSel=null;$('#walDetailCard').hidden=true};$('#walDetRef').onclick=()=>walSel&&walDetail(walSel,true);
 async function checkWallets(){if(walBusy||!wallets.length)return;walBusy=true;try{
-  for(const w of wallets){let sigs;try{sigs=await rpc('getSignaturesForAddress',[w.addr,{limit:8}])}catch(e){continue}
-    const fresh=sigs.filter(s=>!s.err&&!w.seen.includes(s.signature));const first=!w.seen.length;w.seen=[...sigs.map(s=>s.signature),...w.seen].slice(0,60);
-    for(const s of fresh.slice(0,6)){let tx;try{tx=await rpc('getTransaction',[s.signature,{encoding:'jsonParsed',maxSupportedTransactionVersion:1}])}catch(e){continue}
-      const pre=tx?.meta?.preTokenBalances||[],post=tx?.meta?.postTokenBalances||[];
-      for(const b of post){if(b.owner!==w.addr||SKIP.has(b.mint))continue;const before=pre.find(x=>x.accountIndex===b.accountIndex)?.uiTokenAmount?.uiAmount||0;
-        if((b.uiTokenAmount?.uiAmount||0)>before)walAct.unshift({t:(s.blockTime||Date.now()/1000)*1000,w:w.name||short(w.addr),mint:b.mint,first})}}}
-  const need=walAct.filter(a=>a.mc===undefined);if(need.length){const m=await dsTokens(need.map(a=>a.mint));
-    for(const a of need){const p=m[a.mint];a.mc=mcOf(p);a.sym=p?.baseToken?.symbol;a.inRange=a.mc!=null&&a.mc>=S.min&&a.mc<=S.max;if(a.inRange&&!a.first)addAlert(`${a.w} bought ${a.sym||short(a.mint)}`,`Market cap ${usd(a.mc)}, inside your range.`);delete a.first}}
-  walAct=walAct.slice(0,80);put('walAct',walAct);put('wallets',wallets)}finally{walBusy=false;renderWallets()}}
+  for(const w of wallets){let sigs;try{sigs=await rpc('getSignaturesForAddress',[w.addr,{limit:15}])}catch(e){continue}
+    const fresh=sigs.filter(s=>!s.err&&!w.seen.includes(s.signature));const first=!w.seen.length;w.seen=[...sigs.map(s=>s.signature),...w.seen].slice(0,80);
+    for(const sg of fresh.slice(0,10)){let tx;try{tx=await rpc('getTransaction',[sg.signature,{encoding:'jsonParsed',maxSupportedTransactionVersion:1}])}catch(e){continue}if(!tx?.meta)continue;
+      const M=tx.meta,AK=tx.transaction.message.accountKeys,keys=AK.map(k=>k.pubkey||k),ix=keys.indexOf(w.addr);if(ix<0)continue;const signer=AK[ix].signer!==false;
+      const own=arr=>(arr||[]).filter(b=>b.owner===w.addr);const pre=own(M.preTokenBalances),post=own(M.postTokenBalances);const sum=(arr,m)=>arr.filter(b=>b.mint===m).reduce((t,b)=>t+(+b.uiTokenAmount?.uiAmount||0),0);
+      let dSol=(M.postBalances[ix]-M.preBalances[ix])/1e9;if(ix===0)dSol+=M.fee/1e9;dSol+=sum(post,WSOL)-sum(pre,WSOL);
+      const tm=[...new Set([...pre,...post].map(b=>b.mint))].filter(m=>!SKIP.has(m));
+      for(const m of tm){const d=sum(post,m)-sum(pre,m);if(Math.abs(d)<1e-9)continue;if(!signer&&d<0)continue;const paid=signer&&Math.abs(dSol)>=0.0005&&tm.length===1;
+        const side=d>0?(paid&&dSol<0?'Buy':'Received'):(paid&&dSol>0?'Sell':'Sent');
+        walAct.unshift({t:(tx.blockTime||sg.blockTime||Date.now()/1000)*1000,w:w.name||short(w.addr),wa:w.addr,mint:m,side,sol:paid?Math.abs(dSol):0,tok:Math.abs(d),left:sum(post,m),sig:sg.signature,first})}}}
+  const need=walAct.filter(a=>a.mc===undefined);if(need.length){const m=await dsTokens([...new Set(need.map(a=>a.mint))]);
+    for(const a of need){const p=m[a.mint];a.mc=mcOf(p);a.sym=p?.baseToken?.symbol;const sup=p&&+p.priceUsd?a.mc/+p.priceUsd:null;a.mcThen=a.sol&&a.tok&&sup&&solPx?a.sol/a.tok*sup*solPx:null;
+      a.inRange=(a.side==='Buy'||a.side==='Received')&&(a.mcThen??a.mc)!=null&&(a.mcThen??a.mc)>=S.min&&(a.mcThen??a.mc)<=S.max;
+      if(!a.first&&(a.side==='Buy'||a.side==='Received'))addAlert(`${a.w} ${a.side==='Buy'?'bought':'received'} ${a.sym||short(a.mint)}`,a.side==='Buy'?`${a.sol.toFixed(2)} SOL at ${usd(a.mcThen??a.mc)} market cap.`:'Got tokens without paying: possible insider or bundle.');
+      if(!a.first&&a.side==='Sell')addAlert(`${a.w} sold ${a.sym||short(a.mint)}`,`${a.sol.toFixed(2)} SOL at ${usd(a.mcThen??a.mc)} market cap${a.left>0?'':', sold everything'}.`);delete a.first}}
+  walAct=walAct.slice(0,120);put('walAct',walAct);put('wallets',wallets)}finally{walBusy=false;renderWallets()}}
 
 /* journal */
 function renderJournal(){const done=journal.filter(t=>t.out!=null&&t.out!=='');const pnl=done.reduce((s,t)=>s+(+t.out-+t.in),0);const wins=done.filter(t=>+t.out>+t.in).length;
