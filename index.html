@@ -178,6 +178,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="chips" id="modeChips" style="margin-bottom:12px"><button class="chip cur" data-mode="scan">Scanner</button><button class="chip" data-mode="live">● Pump.fun live</button></div>
   <div id="scanPane">
   <div class="chips" id="rangeChips" style="margin-bottom:8px"></div>
+  <form id="mcForm" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="mute" style="font-size:12px">Mcap</span><input id="mcMin" placeholder="Min e.g. 0" style="width:120px;height:34px"><span class="mute">to</span><input id="mcMax" placeholder="Max e.g. 10k" style="width:120px;height:34px"><button style="height:34px">Apply</button></form>
   <div class="chips" id="srcChips" style="margin-bottom:8px"></div>
   <div class="chips" id="stageChips" style="margin-bottom:8px"></div>
   <div class="chips" id="sortChips" style="margin-bottom:12px"></div>
@@ -521,7 +522,7 @@ function recapNews(){const from=lastVisit?Math.max(lastVisit,Date.now()-3*864e5)
 const scan={loaded:false,busy:false,rows:[],sort:'new',stage:get('stage','all'),src:get('src','all'),paid:new Set()};
 const SRCS=[['all','All tokens'],['paid','DEX paid'],['free','Not paid']];
 const STAGES=[['all','All'],['curve','Bonding curve'],['grad','Graduated, liq 5K+']];
-const RANGES=[['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
+const RANGES=[['Under 10K',0,10000],['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
 const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['liq','Liquidity'],['ch','1h change'],['buys','Most buys']];
 function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button class="chip${S.min===a&&S.max===b?' cur':''}" data-r="${a},${b}">${n}</button>`).join('')+(RANGES.some(r=>r[1]===S.min&&r[2]===S.max)?'':`<button class="chip cur">${usd(S.min)}–${usd(S.max)}</button>`);
   $('#srcChips').innerHTML=SRCS.map(([k,n])=>`<button class="chip${scan.src===k?' cur':''}" data-src="${k}">${n}</button>`).join('');
@@ -531,15 +532,18 @@ function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button
   $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('');
   $('#rangeChips').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.r.split(',').map(Number);S.min=a;S.max=c;put('settings',S);fillSettings();renderChips();renderScan()});
   $('#sortChips').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{scan.sort=b.dataset.s;renderChips();renderScan()})}
-function renderScan(){const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
+function fillMc(){$('#mcMin').value=S.min>=1e3?(S.min>=1e6?S.min/1e6+'m':S.min/1e3+'k'):S.min;$('#mcMax').value=S.max>=1e6?S.max/1e6+'m':S.max/1e3+'k'}
+$('#mcForm').onsubmit=e=>{e.preventDefault();const a=$('#mcMin').value.trim()===''?0:parseMc($('#mcMin').value),b=parseMc($('#mcMax').value);if(a==null||!b||b<=a){toast('Enter a max bigger than the min, e.g. 0 to 10k');return}S.min=a;S.max=b;put('settings',S);fillSettings();renderChips();renderScan();toast(`Showing ${usd(a)} to ${usd(b)}`)};
+function renderScan(){fillMc();const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
   const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;const pd=scan.paid.has(p.baseToken.address);if(scan.src==='paid'&&!pd)return false;if(scan.src==='free'&&pd)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
   $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p,{paid:scan.paid.has(p.baseToken.address)})).join(''):`<div class="empty">No fresh tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
 async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
   try{const gt=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
    const tp=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?duration=1h&page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
-   const [prof,latest,top,...gpages]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),gt(1),gt(2),gt(3),gt(4),gt(5),tp(1),tp(2),tp(3)]);
+   const fresh=Date.now()-(scan.gAt||0)>180000;const [prof,latest,top,...gpages]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),...(fresh?[gt(1),gt(2),tp(1)]:[])]);
+   if(fresh){const g=gpages.flat();if(g.length){scan.gAddr=g;scan.gAt=Date.now()}}
    const paidA=[...prof,...latest,...top].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);scan.paid=new Set(paidA);
-   const freeA=gpages.flat().filter(a=>isAddr(a)&&!SKIP.has(a));
+   const freeA=[...(scan.gAddr||[]),...live.items.new.map(i=>i.mint)].filter(a=>isAddr(a)&&!SKIP.has(a));
    const m=await dsTokens([...paidA.slice(0,120),...freeA.slice(0,150)]);scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderScan();
    $('#scanTime').textContent=`Updated ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${scan.rows.length} tokens checked`}
   catch(e){$('#scanOut').innerHTML='<div class="empty">Token data unavailable right now.</div>'}finally{scan.busy=false}}
@@ -553,8 +557,9 @@ document.querySelectorAll('#modeChips [data-mode]').forEach(b=>b.onclick=()=>set
 document.querySelectorAll('#liveChips [data-lv]').forEach(b=>b.onclick=()=>{live.tab=b.dataset.lv;document.querySelectorAll('#liveChips [data-lv]').forEach(x=>x.classList.toggle('cur',x===b));renderLive()});
 function liveConnect(){if(live.ws&&live.ws.readyState<2)return;$('#liveStatus').textContent='Connecting…';
   try{live.ws=new WebSocket('wss://pumpportal.fun/api/data')}catch(e){$('#liveStatus').textContent='Live feed unavailable';return}
-  live.ws.onopen=()=>{$('#liveStatus').innerHTML='<span class="up">● Live</span>';live.ws.send(JSON.stringify({method:'subscribeNewToken'}));live.ws.send(JSON.stringify({method:'subscribeMigration'}))};
-  live.ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d||!isAddr(d.mint||''))return;
+  clearTimeout(live.ct);live.ct=setTimeout(()=>{if(live.ws&&live.ws.readyState===0){try{live.ws.close()}catch(e){}live.ws=null;$('#liveStatus').textContent='Retrying…';liveConnect()}},8000);
+  live.ws.onopen=()=>{clearTimeout(live.ct);$('#liveStatus').innerHTML='<span class="up">● Live</span>';live.ws.send(JSON.stringify({method:'subscribeNewToken'}));live.ws.send(JSON.stringify({method:'subscribeMigration'}))};
+  live.ws.onmessage=e=>{$('#liveStatus').innerHTML='<span class="up">● Live</span>';let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d||!isAddr(d.mint||''))return;
     const it={mint:d.mint,t:Date.now(),name:d.name,sym:d.symbol,dev:d.traderPublicKey,buy:+d.solAmount||0,mcSol:+d.marketCapSol||0,pool:d.pool};
     if(d.txType==='create'){live.items.new.unshift(it);live.items.new=live.items.new.slice(0,80)}
     else if(d.txType==='migrate'){live.items.grad.unshift(it);live.items.grad=live.items.grad.slice(0,80)}
