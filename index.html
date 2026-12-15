@@ -378,7 +378,7 @@ sessions();setInterval(sessions,30000);
 
 /* routing */
 const VIEWS=[...NAV.map(n=>n[0]),'coin'];
-function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';
+function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';if(typeof gClose==='function')gClose();
   document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('cur',s.dataset.v===v));
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('cur',a.dataset.k===v));
   if(v==='trenches'){if(!scan.loaded)scanNow()}if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='markets'){cgTabs();loadMarkets();cgGlobal()}if(v==='coin'&&!curCoin)location.hash='markets';if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
@@ -460,8 +460,8 @@ async function gSearch(q){GS.q=q;GS.busy=1;GS.items=[];gRender();
   if(GS.q!==q)return;const seen=new Map();
   for(const p of(ds?.pairs||[])){if(p.chainId!=='solana')continue;const a=p.baseToken?.address;if(!a||SKIP.has(a))continue;const cur=seen.get(a);if(cur&&(cur.liquidity?.usd||0)>=(p.liquidity?.usd||0))continue;seen.set(a,p)}
   const ql=q.toLowerCase().replace(/^\$/,'');
-  const toks=[...seen.values()].map(p=>({t:'tok',a:p.baseToken.address,sym:p.baseToken.symbol,name:p.baseToken.name,img:p.info?.imageUrl,mc:mcOf(p),liq:p.liquidity?.usd||0,age:p.pairCreatedAt?Date.now()-p.pairCreatedAt:0,plat:platOf(p),ex:(p.baseToken.symbol||'').toLowerCase()===ql}))
-    .sort((a,b)=>(b.ex-a.ex)||(b.liq-a.liq)).slice(0,8);
+  const toks=[...seen.values()].map(p=>({t:'tok',a:p.baseToken.address,sym:p.baseToken.symbol,name:p.baseToken.name,img:p.info?.imageUrl,mc:mcOf(p),liq:p.liquidity?.usd||0,vol:p.volume?.h24||0,age:p.pairCreatedAt?Date.now()-p.pairCreatedAt:0,plat:platOf(p),ex:(p.baseToken.symbol||'').toLowerCase()===ql}))
+    .sort((a,b)=>(b.ex-a.ex)||((b.vol+b.liq)-(a.vol+a.liq))).slice(0,8);
   const coins=(cg?.coins||[]).slice(0,5).map(c=>({t:'coin',a:c.id,sym:c.symbol,name:c.name,img:c.thumb,rank:c.market_cap_rank,mc:null}));
   GS.busy=0;GS.items=[...toks,...coins];GS.i=-1;gRender()}
 function platOf(p){try{return platformOf(p)}catch(e){return''}}
