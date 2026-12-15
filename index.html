@@ -176,9 +176,10 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 <section data-v="trenches">
   <div class="hd"><h2>Trenches</h2><div class="row" style="display:flex;gap:8px;align-items:center"><span class="mute" id="scanTime" style="font-size:12px"></span><button class="g" id="scanBtn">Refresh</button></div></div>
   <div class="chips" id="rangeChips" style="margin-bottom:8px"></div>
+  <div class="chips" id="stageChips" style="margin-bottom:8px"></div>
   <div class="chips" id="sortChips" style="margin-bottom:12px"></div>
   <div class="rows" id="scanOut"><div class="empty">Loading…</div></div>
-  <p class="note">These tokens paid DexScreener for a profile or boost (DEX paid). That's marketing, not safety: tap a token to check it before buying.</p>
+  <p class="note">Source: new Solana tokens that paid DexScreener for a profile or boost (DEX paid). <b>Curve</b> means the token is still on the Pump.fun bonding curve, where Pump.fun holds the liquidity, so DexScreener shows none. Graduated tokens with no liquidity at all are hidden. DEX paid is marketing, not safety: tap a token to check it before buying.</p>
 </section>
 
 <section data-v="token">
@@ -328,6 +329,8 @@ async function dsTokens(addrs){const out={};const u=[...new Set(addrs)].filter(B
     for(const p of(Array.isArray(pairs)?pairs:[])){const a=p.baseToken?.address;if(!a||!chunk.includes(a))continue;if(!out[a]||(p.liquidity?.usd||0)>(out[a].liquidity?.usd||0))out[a]=p}}catch(e){}}
   return out}
 const mcOf=p=>p?.marketCap??p?.fdv??null;
+const onCurve=p=>p?.dexId==='pumpfun'&&!p?.liquidity?.usd;
+const liqTxt=p=>onCurve(p)?'<span class="pill y" title="Still on the Pump.fun bonding curve">Curve</span>':usd(p?.liquidity?.usd);
 function botScore(p,rep){let s=0;const notes=[];const h1=p?.txns?.h1||{};const n=(h1.buys||0)+(h1.sells||0);const v=p?.volume?.h1||0;const avg=n?v/n:0;
   if(n>200&&avg<40){s+=40;notes.push('Many tiny trades, a sign of volume bots')}
   const m5=p?.txns?.m5||{};if((m5.buys||0)+(m5.sells||0)>150){s+=20;notes.push('Very fast trading in the last 5 minutes')}
@@ -344,13 +347,13 @@ function tokenRow(p,{ch='h1'}={}){const a=p.baseToken.address,sym=p.baseToken.sy
    <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)}</b><small>${esc(p.baseToken.name)}</small></div></div>
    <div class="c-age r num mute">${age}</div>
    <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
-   <div class="c-liq r num">${usd(p.liquidity?.usd)}</div>
+   <div class="c-liq r num">${liqTxt(p)}</div>
    <div class="c-vol r num">${usd(p.volume?.h24)}</div>
    <div class="c-ch r">${pct(p.priceChange?.[ch])}</div>
    <div class="c-bs">${bsBar(h)}</div>
    <div class="c-bot">${botPill(b.lvl)}</div>
    <div class="c-act acts">${starBtn(a,sym)}<a class="btn g" href="https://gmgn.ai/sol/token/${encodeURIComponent(a)}" target="_blank" rel="noopener" data-stop>GMGN</a></div>
-   <div class="meta">${starBtn(a,sym)}<span class="num">${age}</span><span>Liq <b class="num" style="color:var(--ink)">${usd(p.liquidity?.usd)}</b></span>${pct(p.priceChange?.[ch])}<span style="display:flex;gap:6px;align-items:center"><span class="num up">${h.buys||0}</span><div class="bs"><i style="width:${(h.buys||0)+(h.sells||0)?Math.round((h.buys||0)/((h.buys||0)+(h.sells||0))*100):50}%"></i></div><span class="num down">${h.sells||0}</span></span>${botPill(b.lvl)}</div>
+   <div class="meta">${starBtn(a,sym)}<span class="num">${age}</span><span>Liq <b class="num" style="color:var(--ink)">${liqTxt(p)}</b></span>${pct(p.priceChange?.[ch])}<span style="display:flex;gap:6px;align-items:center"><span class="num up">${h.buys||0}</span><div class="bs"><i style="width:${(h.buys||0)+(h.sells||0)?Math.round((h.buys||0)/((h.buys||0)+(h.sells||0))*100):50}%"></i></div><span class="num down">${h.sells||0}</span></span>${botPill(b.lvl)}</div>
   </div>`}
 function starBtn(a,sym){const on=watch.some(w=>w.addr===a);return`<button class="star${on?' on':''}" data-star="${esc(a)}" data-sym="${esc(sym||'')}" aria-label="${on?'Remove from':'Add to'} watchlist" title="Watchlist">${on?'★':'☆'}</button>`}
 function toggleWatch(a,sym){const i=watch.findIndex(w=>w.addr===a);if(i>=0){watch.splice(i,1);toast('Removed from watchlist')}else{watch.push({addr:a,label:sym||short(a),hit:[]});toast('Added to watchlist')}put('watch',watch);
@@ -506,15 +509,18 @@ function renderNews(){$('#newsTabs').innerHTML=Object.keys(REG).map(k=>`<button 
 function recapNews(){const from=lastVisit?Math.max(lastVisit,Date.now()-3*864e5):Date.now()-864e5;const l=news.filter(n=>n.t>from).slice(0,6);$('#recapNews').innerHTML=newsItems(l.length?l:news.slice(0,6))}
 
 /* trenches */
-const scan={loaded:false,busy:false,rows:[],sort:'new'};
+const scan={loaded:false,busy:false,rows:[],sort:'new',stage:get('stage','all')};
+const STAGES=[['all','All'],['curve','Bonding curve'],['grad','Graduated, liq 5K+']];
 const RANGES=[['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
-const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['ch','1h change'],['buys','Most buys']];
+const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['liq','Liquidity'],['ch','1h change'],['buys','Most buys']];
 function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button class="chip${S.min===a&&S.max===b?' cur':''}" data-r="${a},${b}">${n}</button>`).join('')+(RANGES.some(r=>r[1]===S.min&&r[2]===S.max)?'':`<button class="chip cur">${usd(S.min)}–${usd(S.max)}</button>`);
+  $('#stageChips').innerHTML=STAGES.map(([k,n])=>`<button class="chip${scan.stage===k?' cur':''}" data-g="${k}">${n}</button>`).join('');
+  $('#stageChips').querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{scan.stage=b.dataset.g;put('stage',scan.stage);renderChips();renderScan()});
   $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('');
   $('#rangeChips').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.r.split(',').map(Number);S.min=a;S.max=c;put('settings',S);fillSettings();renderChips();renderScan()});
   $('#sortChips').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{scan.sort=b.dataset.s;renderChips();renderScan()})}
-function renderScan(){const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
-  const rows=scan.rows.filter(p=>{const mc=mcOf(p);return mc!=null&&mc>=S.min&&mc<=S.max}).sort((a,b)=>f(b)-f(a));
+function renderScan(){const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
+  const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
   $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p)).join(''):`<div class="empty">No fresh DEX-paid tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
 async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
   try{const [prof,latest,top]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[])]);
