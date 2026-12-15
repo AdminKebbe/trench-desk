@@ -175,12 +175,20 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 
 <section data-v="trenches">
   <div class="hd"><h2>Trenches</h2><div class="row" style="display:flex;gap:8px;align-items:center"><span class="mute" id="scanTime" style="font-size:12px"></span><button class="g" id="scanBtn">Refresh</button></div></div>
+  <div class="chips" id="modeChips" style="margin-bottom:12px"><button class="chip cur" data-mode="scan">Scanner</button><button class="chip" data-mode="live">● Pump.fun live</button></div>
+  <div id="scanPane">
   <div class="chips" id="rangeChips" style="margin-bottom:8px"></div>
   <div class="chips" id="srcChips" style="margin-bottom:8px"></div>
   <div class="chips" id="stageChips" style="margin-bottom:8px"></div>
   <div class="chips" id="sortChips" style="margin-bottom:12px"></div>
   <div class="rows" id="scanOut"><div class="empty">Loading…</div></div>
   <p class="note">Sources: new and trending Solana pools from GeckoTerminal, including Pump.fun (paid or not), and tokens that paid DexScreener for a profile or boost (marked DEX paid). <b>Curve</b> means the token is still on the Pump.fun bonding curve, where Pump.fun holds the liquidity, so DexScreener shows none. Graduated tokens with no liquidity at all are hidden. DEX paid is marketing, not safety: tap a token to check it before buying.</p>
+  </div>
+  <div id="livePane" hidden>
+    <div class="chips" id="liveChips" style="margin-bottom:12px"><button class="chip cur" data-lv="new">New launches</button><button class="chip" data-lv="grad">Graduations</button><span class="mute" id="liveStatus" style="font-size:12px;align-self:center"></span></div>
+    <div class="rows" id="liveOut"><div class="empty">Connecting to the Pump.fun live feed…</div></div>
+    <p class="note">Live feed from PumpPortal, a free public stream of Pump.fun. New launches are seconds old: most go to zero. Tap a token to run the safety checks; the price data appears once DexScreener picks it up, usually within a minute.</p>
+  </div>
 </section>
 
 <section data-v="token">
@@ -321,7 +329,7 @@ const VIEWS=NAV.map(n=>n[0]);
 function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';
   document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('cur',s.dataset.v===v));
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('cur',a.dataset.k===v));
-  if(v==='trenches'&&!scan.loaded)scanNow();if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
+  if(v==='trenches'){if(!scan.loaded)scanNow();setMode(live.mode)}else if(live.ws)liveClose();if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 /* data */
@@ -536,6 +544,33 @@ async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;ren
    $('#scanTime').textContent=`Updated ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${scan.rows.length} tokens checked`}
   catch(e){$('#scanOut').innerHTML='<div class="empty">Token data unavailable right now.</div>'}finally{scan.busy=false}}
 $('#scanBtn').onclick=scanNow;
+
+/* pump.fun live (PumpPortal websocket) */
+const live={ws:null,mode:get('mode','scan'),tab:'new',items:{new:[],grad:[]},timer:null};
+function setMode(m){live.mode=m;put('mode',m);document.querySelectorAll('#modeChips [data-mode]').forEach(b=>b.classList.toggle('cur',b.dataset.mode===m));
+  $('#scanPane').hidden=m!=='scan';$('#livePane').hidden=m!=='live';$('#scanBtn').hidden=m!=='scan';if(m==='live')liveConnect();else liveClose()}
+document.querySelectorAll('#modeChips [data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+document.querySelectorAll('#liveChips [data-lv]').forEach(b=>b.onclick=()=>{live.tab=b.dataset.lv;document.querySelectorAll('#liveChips [data-lv]').forEach(x=>x.classList.toggle('cur',x===b));renderLive()});
+function liveConnect(){if(live.ws&&live.ws.readyState<2)return;$('#liveStatus').textContent='Connecting…';
+  try{live.ws=new WebSocket('wss://pumpportal.fun/api/data')}catch(e){$('#liveStatus').textContent='Live feed unavailable';return}
+  live.ws.onopen=()=>{$('#liveStatus').innerHTML='<span class="up">● Live</span>';live.ws.send(JSON.stringify({method:'subscribeNewToken'}));live.ws.send(JSON.stringify({method:'subscribeMigration'}))};
+  live.ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d||!isAddr(d.mint||''))return;
+    const it={mint:d.mint,t:Date.now(),name:d.name,sym:d.symbol,dev:d.traderPublicKey,buy:+d.solAmount||0,mcSol:+d.marketCapSol||0,pool:d.pool};
+    if(d.txType==='create'){live.items.new.unshift(it);live.items.new=live.items.new.slice(0,80)}
+    else if(d.txType==='migrate'){live.items.grad.unshift(it);live.items.grad=live.items.grad.slice(0,80)}
+    clearTimeout(live.timer);live.timer=setTimeout(renderLive,400)};
+  live.ws.onclose=()=>{$('#liveStatus').textContent='Disconnected';if(live.mode==='live'&&location.hash==='#trenches')setTimeout(liveConnect,5000)};
+  live.ws.onerror=()=>{$('#liveStatus').textContent='Live feed error, retrying…'}}
+function liveClose(){try{live.ws&&live.ws.close()}catch(e){}live.ws=null}
+async function renderLive(){const list=live.items[live.tab];if(!list.length){$('#liveOut').innerHTML=`<div class="empty">${live.tab==='new'?'Waiting for new launches…':'Waiting for the next graduation. They happen a few times an hour.'}</div>`;return}
+  if(live.tab==='grad'){const need=list.filter(i=>!i.sym).map(i=>i.mint);if(need.length){const m=await dsTokens(need.slice(0,30));for(const i of list){const p=m[i.mint];if(p){i.sym=p.baseToken.symbol;i.name=p.baseToken.name;i.mc=mcOf(p)}}}}
+  $('#liveOut').innerHTML=list.slice(0,60).map(i=>{const mc=i.mc||(i.mcSol&&solPx?i.mcSol*solPx:null);
+    return`<div class="tr pr" data-a="${esc(i.mint)}" style="grid-template-columns:minmax(160px,2fr) 1fr 1fr 1fr 120px">
+      <div class="tk">${avatar(null,i.sym||'?')}<div><b>${esc(i.sym||short(i.mint))} ${live.tab==='grad'?'<span class="pill g">Graduated</span>':'<span class="pill y">New</span>'}</b><small>${esc(i.name||'')}</small></div></div>
+      <div class="r"><small class="mute" style="display:block;font-size:11px">Age</small><b class="num">${ago(Date.now()-i.t)||'0m'}</b></div>
+      <div class="r"><small class="mute" style="display:block;font-size:11px">Mcap</small><b class="num">${usd(mc)}</b></div>
+      <div class="r"><small class="mute" style="display:block;font-size:11px">Dev buy</small><b class="num">${live.tab==='new'?i.buy.toFixed(2)+' SOL':'–'}</b></div>
+      <div class="acts">${starBtn(i.mint,i.sym)}<a class="btn g" href="https://pump.fun/coin/${encodeURIComponent(i.mint)}" target="_blank" rel="noopener" data-stop>Pump</a></div></div>`}).join('')}
 
 /* wallets */
 const SKIP=new Set(['So11111111111111111111111111111111111111112','EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']);
