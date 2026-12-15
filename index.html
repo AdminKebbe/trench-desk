@@ -224,6 +224,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="grid" style="margin-top:12px">
     <div class="card"><h3>Tracked wallets</h3><div id="walList"></div></div>
     <div class="card" style="grid-column:span 2;min-width:0"><h3>Latest buys</h3><div id="walActivity"></div></div>
+    <div class="card"><h3>Rugger list <span class="pill r">devs to avoid</span></h3><div id="rugList"></div></div>
   </div>
   <p class="note">Public on-chain data only. Buys inside your market cap range get a badge and an alert. The free Solana connection is slow; add your own RPC link in Settings for steady tracking.</p>
 </section>
@@ -283,6 +284,7 @@ const get=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('td_'+k));return v
 const put=(k,v)=>{try{localStorage.setItem('td_'+k,JSON.stringify(v))}catch(e){}};
 const DEF_INS=[['CryptoHayes','Arthur Hayes'],['blknoiz06','Ansem'],['RaoulGMI','Raoul Pal'],['MustStopMurad','Murad'],['woonomic','Willy Woo']];
 let S=Object.assign({min:20000,max:30000,targets:[100000,500000,1000000],maxSol:1,rpc:''},get('settings',{}));
+let ruggers=get('ruggers',{});
 let portfolio=get('portfolio',[]),solPx=get('solPx',0);
 let watch=get('watch',[]),wallets=get('wallets',[]),journal=get('journal',[]),alerts=get('alerts',[]),insiders=get('insiders',DEF_INS);
 const lastVisit=get('lastVisit',0);put('lastVisit',Date.now());
@@ -389,6 +391,27 @@ async function renderTweet(box,socials,addr){const tw=(socials||[]).find(s=>/twi
 /* lookup */
 function linksFor(a){const e=encodeURIComponent(a);return[['GMGN',`https://gmgn.ai/sol/token/${e}`],['DexScreener',`https://dexscreener.com/solana/${e}`],['Pump.fun',`https://pump.fun/coin/${e}`],['X search',`https://x.com/search?q=${e}&f=live`],['RugCheck',`https://rugcheck.xyz/tokens/${e}`],['Solscan',`https://solscan.io/token/${e}#holders`],['Bubblemaps',`https://app.bubblemaps.io/sol/token/${e}`]]
   .map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join('')}
+function flagDev(dev,info){if(!dev)return;const r=ruggers[dev]||{n:0,tokens:[],t:0};if(!r.tokens.some(x=>x.mint===info.mint)){r.tokens.unshift(info);r.tokens=r.tokens.slice(0,20);r.n=r.tokens.length}r.t=Date.now();if(info.manual)r.manual=true;ruggers[dev]=r;put('ruggers',ruggers);renderRuggers()}
+function unflagDev(dev){delete ruggers[dev];put('ruggers',ruggers);renderRuggers()}
+function renderRuggers(){const el=$('#rugList');if(!el)return;const list=Object.entries(ruggers).sort((a,b)=>b[1].t-a[1].t);
+  el.innerHTML=list.length?list.map(([d,r])=>`<div class="li"><span class="pill r">${r.n}×</span><div class="grow"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(d)}" target="_blank" rel="noopener">${esc(short(d))}</a><br><small>${r.tokens.slice(0,3).map(t=>esc(t.sym||short(t.mint))+' · '+esc(t.why)).join(' | ')}</small></div><button class="x" data-unflag="${esc(d)}">Remove</button></div>`).join(''):'<div class="empty">No devs flagged yet. The token page flags devs automatically when they dump or rug, and you can flag one yourself.</div>';
+  el.querySelectorAll('[data-unflag]').forEach(b=>b.onclick=()=>unflagDev(b.dataset.unflag))}
+function verdictOf({p,rep,holders,top10,devPct,ageMin,realH}){const bad=[],warn=[];const ch=p?.priceChange||{};
+  if(rep?.rugged)bad.push('Marked as rugged');
+  if(rep?.mintAuthority)bad.push('Dev can still mint more tokens');
+  if(rep?.freezeAuthority)bad.push('Dev can freeze your tokens');
+  if(rep?.creator&&ruggers[rep.creator])bad.push(`This dev is on your rugger list (${ruggers[rep.creator].n} token${ruggers[rep.creator].n>1?'s':''})`);
+  if(rep?.creator&&devPct===0&&ageMin<1440)bad.push('Dev already sold everything');
+  if((ch.h1??0)<=-60||(ch.h24??0)<=-80)bad.push(`Price crashed (${Math.round(Math.min(ch.h1??0,ch.h24??0))}%)`);
+  else if((ch.h1??0)<=-35)warn.push(`Price down ${Math.round(ch.h1)}% in 1h`);
+  if(holders!=null&&holders<10)bad.push(`Only ${holders} holder${holders===1?'':'s'}`);else if(holders!=null&&holders<50)warn.push(`Few holders (${holders})`);
+  const big=realH[0];if(big&&big.pct>20&&big.owner!==rep?.creator)warn.push(`One wallet holds ${(+big.pct).toFixed(1)}%`);
+  if(top10>50)bad.push(`Top 10 hold ${top10.toFixed(0)}%`);else if(top10>30)warn.push(`Top 10 hold ${top10.toFixed(0)}%`);
+  if(devPct>10)warn.push(`Dev still holds ${devPct.toFixed(1)}%`);
+  if(rep?.graphInsidersDetected>0)warn.push(`${rep.graphInsidersDetected} linked insider wallets`);
+  const liq=p?.liquidity?.usd;if(liq!=null&&liq<3000)warn.push(`Low liquidity (${usd(liq)})`);
+  if((rep?.transferFee?.pct||0)>0)warn.push(`${rep.transferFee.pct}% tax on transfers`);
+  const lvl=bad.length?'Avoid':warn.length>=2?'Risky':warn.length?'Caution':'Looks clean';return{lvl,bad,warn}}
 async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerHTML='<div class="card warn">That does not look like a Solana token address.</div>';return}
   out.innerHTML='<div class="card loading">Checking price, DEX paid, RugCheck, holders and the linked tweet…</div>';const e=encodeURIComponent(addr);
   const [pairs,orders,rep]=await Promise.all([dsTokens([addr]),j('https://api.dexscreener.com/orders/v1/solana/'+e).catch(()=>null),j(`https://api.rugcheck.xyz/v1/tokens/${e}/report`,{},15000).catch(()=>null)]);
@@ -396,7 +419,8 @@ async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerH
   const ordList=Array.isArray(orders)?orders:(orders?.orders||[]);const paid=ordList.filter(o=>o.status==='approved'||o.status==='processing');
   const mc=mcOf(p);const bot=botScore(p,rep);const h1=p?.txns?.h1||{};const inW=watch.some(w=>w.addr===addr);
   const chk=(l,v)=>`<div class="chk"><span class="mute">${l}</span><span>${v}</span></div>`;
-  const risks=rep?.risks||[];const devRisk=risks.filter(r=>/creator|dev/i.test(r.name));
+  const poolTop=(rep?.topHolders||[])[0]&&(()=>{const k=(rep.knownAccounts||{})[rep.topHolders[0].owner]||(rep.knownAccounts||{})[rep.topHolders[0].address];return k&&/AMM|LP|POOL/i.test(k.type||'')})();
+  const risks=(rep?.risks||[]).filter(r=>!(poolTop&&/single holder|holder concentration|top 10/i.test(r.name)));const devRisk=risks.filter(r=>/creator|dev/i.test(r.name));
   const KA=rep?.knownAccounts||{};const kaOf=h=>KA[h.owner]||KA[h.address]||null;const isPool=h=>{const k=kaOf(h);return k&&/AMM|LP|POOL|LOCKER/i.test(k.type||'')};
   const allH=rep?.topHolders||[];const realH=allH.filter(h=>!isPool(h));const poolsN=allH.length-realH.length;
   const top10=realH.slice(0,10).reduce((s,h)=>s+(+h.pct||0),0);
@@ -404,6 +428,11 @@ async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerH
   const holders=rep?.totalHolders!=null?Math.max(0,rep.totalHolders-poolsN):null;
   const mk=(rep?.markets||[])[0];const onPump=mk&&/pump_fun$/i.test(mk.marketType||'');const lpLock=mk?.lp?.lpLockedPct;
   const devTok=(rep?.creatorTokens||[]).length;
+  const ageMin=p?.pairCreatedAt?(Date.now()-p.pairCreatedAt)/60000:9e9;
+  const V=verdictOf({p,rep,holders,top10,devPct,ageMin,realH});
+  if(rep?.creator&&(rep.rugged||(devPct===0&&ageMin<1440&&((p?.priceChange?.h1??0)<=-50||(p?.priceChange?.h24??0)<=-70))))flagDev(rep.creator,{mint:addr,sym,why:rep.rugged?'rugged':'dev sold, price crashed',t:Date.now()});
+  const vc=V.lvl==='Avoid'?'r':V.lvl==='Risky'?'y':V.lvl==='Caution'?'y':'g';
+  const verdict=`<div class="card" style="margin-top:12px;border-color:${vc==='r'?'rgba(255,92,108,.5)':vc==='y'?'rgba(255,181,71,.45)':'rgba(46,229,157,.45)'}"><h3>Verdict <span class="pill ${vc}" style="font-size:13px;height:24px">${V.lvl}</span></h3>${V.bad.length+V.warn.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${V.bad.map(x=>`<span class="pill r">${esc(x)}</span>`).join('')}${V.warn.map(x=>`<span class="pill y">${esc(x)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No red flags in the data we can see. Still check the chart and socials.</p>'}<div class="note">Our own score from price, holders, dev behaviour and RugCheck. Not advice.</div></div>`;
   const info=rep?`<div class="stats" style="margin-top:12px">
     <div class="stat"><span>Holders</span><b class="num">${holders!=null?holders.toLocaleString():'–'}</b></div>
     <div class="stat"><span>Top 10 hold</span><b class="num ${top10>35?'down':top10>20?'warn':'up'}">${top10.toFixed(1)}%</b></div>
@@ -428,6 +457,7 @@ async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerH
      <div class="stat"><span>5m / 1h / 6h</span><b style="font-size:13px">${pct(p.priceChange?.m5)} ${pct(p.priceChange?.h1)} ${pct(p.priceChange?.h6)}</b></div>
      <div class="stat"><span>Buys / sells 1h</span>${bsBar(h1)}</div></div>`:'<p class="warn" style="margin:12px 0 0">No trading pair on DexScreener yet. It may still be on the Pump.fun curve.</p>'}
   </div>
+  ${verdict}
   <div class="cols">
    <div style="display:grid;gap:12px;align-content:start">
     <div class="card"><h3>Linked tweet</h3><div class="tweet" id="tweetBox"></div></div>
@@ -444,10 +474,12 @@ async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerH
      ${bot.notes.length?`<div class="note">${bot.notes.map(esc).join(' · ')}</div>`:''}
      ${risks.length?`<div style="margin-top:10px">${risks.map(r=>`<div class="li" style="align-items:flex-start"><span class="pill ${r.level==='danger'?'r':'y'}">${r.level==='danger'?'Danger':'Warn'}</span><div class="grow"><b style="font-size:13px">${esc(r.name)}</b>${r.value?` <span class="mute">· ${esc(r.value)}</span>`:''}<br><small>${esc(r.description||'')}</small></div></div>`).join('')}</div>`:''}
      <div class="note">DEX paid means the team paid for a DexScreener profile. That's marketing, not safety.</div></div>
-    <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}<div class="note">Open the dev wallet on GMGN to see past launches.</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
+    <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}${ruggers[rep.creator]?`<p class="down" style="font-size:13px"><b>On your rugger list:</b> ${ruggers[rep.creator].tokens.map(t=>esc(t.sym||short(t.mint))+' ('+esc(t.why)+')').join(', ')}</p>`:''}${devPct===0&&ageMin<1440?'<p class="down" style="font-size:13px;margin:6px 0 0">Dev has already sold all their tokens.</p>':''}${(rep.creatorTokens||[]).length?`<p style="font-size:13px;margin:8px 0 4px"><b>${rep.creatorTokens.length}</b> other tokens by this dev:</p>${rep.creatorTokens.slice(0,6).map(t=>`<div class="chk"><a href="#" data-a="${esc(t.mint||'')}">${esc(short(t.mint||''))}</a><span class="num mute">${t.marketCap!=null?usd(t.marketCap):''}</span></div>`).join('')}`:''}<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">Dev on GMGN</a>${ruggers[rep.creator]?`<button class="g" id="unflagBtn">Remove from rugger list</button>`:`<button class="g" id="flagBtn" style="color:var(--down)">Flag dev as rugger</button>`}</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
    </div>
   </div>`;
   renderTweet($('#tweetBox'),p?.info?.socials,addr);
+  $('#flagBtn')&&($('#flagBtn').onclick=()=>{flagDev(rep.creator,{mint:addr,sym,why:'flagged by you',manual:true,t:Date.now()});toast('Dev added to your rugger list');lookup(addr)});
+  $('#unflagBtn')&&($('#unflagBtn').onclick=()=>{unflagDev(rep.creator);toast('Dev removed from your list');lookup(addr)});
   $('#addWatch').onclick=()=>{toggleWatch(addr,sym);const on=watch.some(w=>w.addr===addr);$('#addWatch').textContent=on?'★ On watchlist':'☆ Watchlist';$('#addWatch').className=on?'g':''};
   $('#addPf').onclick=()=>{const f=$('#pfQuick');f.hidden=!f.hidden;if(!f.hidden)$('#pfqSol').focus()};
   $('#pfQuick').onsubmit=e=>{e.preventDefault();addPosition(addr,sym,+$('#pfqSol').value,parseMc($('#pfqMc').value)||mc);$('#pfQuick').hidden=true}}
@@ -573,33 +605,40 @@ function setMode(m){live.mode=m;put('mode',m);document.querySelectorAll('#modeCh
   $('#scanPane').hidden=m!=='scan';$('#livePane').hidden=m!=='live';$('#scanBtn').hidden=m!=='scan';if(m==='live')liveConnect();else liveClose()}
 document.querySelectorAll('#modeChips [data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 document.querySelectorAll('#liveChips [data-lv]').forEach(b=>b.onclick=()=>{live.tab=b.dataset.lv;document.querySelectorAll('#liveChips [data-lv]').forEach(x=>x.classList.toggle('cur',x===b));renderLive()});
-function liveConnect(){if(live.ws&&live.ws.readyState<2)return;$('#liveStatus').textContent='Connecting…';
+async function livePoll(){if(live.mode!=='live')return;try{const d=await j('https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=1');
+    const items=(d.data||[]).filter(x=>/pump/i.test(x.relationships?.dex?.data?.id||'')).map(x=>({mint:String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''),t:Date.parse(x.attributes?.pool_created_at)||Date.now(),name:String(x.attributes?.name||'').replace(/ \/ SOL$/,''),sym:String(x.attributes?.name||'').split(' / ')[0],mc:+x.attributes?.fdv_usd||null,buy:0,grad:/pumpswap/i.test(x.relationships?.dex?.data?.id||'')})).filter(i=>isAddr(i.mint));
+    for(const it of items.reverse()){const k=it.grad?'grad':'new';if(!live.items[k].some(x=>x.mint===it.mint)){live.items[k].unshift(it)}}live.items.new=live.items.new.slice(0,80);live.items.grad=live.items.grad.slice(0,80);
+    if(!live.gotWs)$('#liveStatus').innerHTML='<span class="warn">● Backup feed (updates every 30s)</span>';renderLive()}catch(e){if(!live.gotWs)$('#liveStatus').textContent='Feeds busy, retrying…'}}
+function startBackup(){if(live.poll)return;livePoll();live.poll=setInterval(livePoll,30000)}
+function stopBackup(){clearInterval(live.poll);live.poll=null}
+function liveConnect(){if(live.ws&&live.ws.readyState<2)return;if(!live.gotWs)$('#liveStatus').textContent='Connecting…';
+  clearTimeout(live.fb);live.fb=setTimeout(()=>{if(!live.gotWs)startBackup()},6000);
   try{live.ws=new WebSocket('wss://pumpportal.fun/api/data')}catch(e){$('#liveStatus').textContent='Live feed unavailable';return}
-  clearTimeout(live.ct);live.ct=setTimeout(()=>{if(live.ws&&live.ws.readyState===0){try{live.ws.close()}catch(e){}live.ws=null;$('#liveStatus').textContent='Retrying…';liveConnect()}},8000);
+  clearTimeout(live.ct);live.ct=setTimeout(()=>{if(live.ws&&live.ws.readyState===0){try{live.ws.close()}catch(e){}live.ws=null;startBackup();clearTimeout(live.rc);live.rc=setTimeout(liveConnect,60000)}},8000);
   live.ws.onopen=()=>{clearTimeout(live.ct);$('#liveStatus').innerHTML='<span class="up">● Live</span>';live.ws.send(JSON.stringify({method:'subscribeNewToken'}));live.ws.send(JSON.stringify({method:'subscribeMigration'}))};
-  live.ws.onmessage=e=>{$('#liveStatus').innerHTML='<span class="up">● Live</span>';let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d||!isAddr(d.mint||''))return;
+  live.ws.onmessage=e=>{if(!live.gotWs){live.gotWs=true;stopBackup()}$('#liveStatus').innerHTML='<span class="up">● Live</span>';let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d||!isAddr(d.mint||''))return;
     const it={mint:d.mint,t:Date.now(),name:d.name,sym:d.symbol,dev:d.traderPublicKey,buy:+d.solAmount||0,mcSol:+d.marketCapSol||0,pool:d.pool};
     if(d.txType==='create'){live.items.new.unshift(it);live.items.new=live.items.new.slice(0,80)}
     else if(d.txType==='migrate'){live.items.grad.unshift(it);live.items.grad=live.items.grad.slice(0,80)}
     clearTimeout(live.timer);live.timer=setTimeout(renderLive,400)};
-  live.ws.onclose=()=>{$('#liveStatus').textContent='Disconnected';if(live.mode==='live'&&location.hash==='#trenches')setTimeout(liveConnect,5000)};
+  live.ws.onclose=()=>{live.gotWs=false;if(live.mode==='live'&&location.hash==='#trenches'){startBackup();clearTimeout(live.rc);live.rc=setTimeout(liveConnect,60000)}};
   live.ws.onerror=()=>{$('#liveStatus').textContent='Live feed error, retrying…'}}
-function liveClose(){try{live.ws&&live.ws.close()}catch(e){}live.ws=null}
+function liveClose(){clearTimeout(live.rc);clearTimeout(live.fb);stopBackup();try{live.ws&&(live.ws.onclose=null,live.ws.close())}catch(e){}live.ws=null;live.gotWs=false}
 async function renderLive(){const list=live.items[live.tab];if(!list.length){$('#liveOut').innerHTML=`<div class="empty">${live.tab==='new'?'Waiting for new launches…':'Waiting for the next graduation. They happen a few times an hour.'}</div>`;return}
   if(live.tab==='grad'){const need=list.filter(i=>!i.sym).map(i=>i.mint);if(need.length){const m=await dsTokens(need.slice(0,30));for(const i of list){const p=m[i.mint];if(p){i.sym=p.baseToken.symbol;i.name=p.baseToken.name;i.mc=mcOf(p)}}}}
   $('#liveOut').innerHTML=list.slice(0,60).map(i=>{const mc=i.mc||(i.mcSol&&solPx?i.mcSol*solPx:null);
     return`<div class="tr pr" data-a="${esc(i.mint)}" style="grid-template-columns:minmax(160px,2fr) 1fr 1fr 1fr 120px">
-      <div class="tk">${avatar(null,i.sym||'?')}<div><b>${esc(i.sym||short(i.mint))} ${live.tab==='grad'?'<span class="pill g">Graduated</span>':'<span class="pill y">New</span>'}</b><small>${esc(i.name||'')}</small></div></div>
+      <div class="tk">${avatar(null,i.sym||'?')}<div><b>${esc(i.sym||short(i.mint))} ${ruggers[i.dev]?'<span class="pill r">Rugger dev</span> ':''}${live.tab==='grad'?'<span class="pill g">Graduated</span>':'<span class="pill y">New</span>'}</b><small>${esc(i.name||'')}</small></div></div>
       <div class="r"><small class="mute" style="display:block;font-size:11px">Age</small><b class="num">${ago(Date.now()-i.t)||'0m'}</b></div>
       <div class="r"><small class="mute" style="display:block;font-size:11px">Mcap</small><b class="num">${usd(mc)}</b></div>
-      <div class="r"><small class="mute" style="display:block;font-size:11px">Dev buy</small><b class="num">${live.tab==='new'?i.buy.toFixed(2)+' SOL':'–'}</b></div>
+      <div class="r"><small class="mute" style="display:block;font-size:11px">Dev buy</small><b class="num">${live.tab==='new'&&i.buy?i.buy.toFixed(2)+' SOL':'–'}</b></div>
       <div class="acts">${starBtn(i.mint,i.sym)}<a class="btn g" href="https://pump.fun/coin/${encodeURIComponent(i.mint)}" target="_blank" rel="noopener" data-stop>Pump</a></div></div>`}).join('')}
 
 /* wallets */
 const SKIP=new Set(['So11111111111111111111111111111111111111112','EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']);
 let walAct=get('walAct',[]);
 async function rpc(method,params){const r=await j(S.rpc||'https://api.mainnet-beta.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})},15000);if(r.error)throw new Error(r.error.message);return r.result}
-function renderWallets(){$('#walList').innerHTML=wallets.length?wallets.map((w,i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc((w.name||'W').slice(0,1).toUpperCase())}</div><div class="grow"><b>${esc(w.name||'Wallet')}</b><br><small class="addr">${esc(short(w.addr))}</small></div><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">GMGN</a><button class="x" data-wrm="${i}" aria-label="Stop tracking">✕</button></div>`).join(''):'<div class="empty">No wallets yet.</div>';
+function renderWallets(){renderRuggers();$('#walList').innerHTML=wallets.length?wallets.map((w,i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc((w.name||'W').slice(0,1).toUpperCase())}</div><div class="grow"><b>${esc(w.name||'Wallet')}</b><br><small class="addr">${esc(short(w.addr))}</small></div><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">GMGN</a><button class="x" data-wrm="${i}" aria-label="Stop tracking">✕</button></div>`).join(''):'<div class="empty">No wallets yet.</div>';
   document.querySelectorAll('[data-wrm]').forEach(b=>b.onclick=()=>{wallets.splice(+b.dataset.wrm,1);put('wallets',wallets);renderWallets()});
   $('#walActivity').innerHTML=walAct.length?walAct.slice(0,30).map(a=>`<div class="li" data-a="${esc(a.mint)}" style="cursor:pointer"><span class="pill g">Buy</span><div class="grow"><b>${esc(a.sym||short(a.mint))}</b> <small>by ${esc(a.w)} · ${ago(Date.now()-a.t)} ago</small></div><span class="num">${usd(a.mc)}</span>${a.inRange?'<span class="pill y">In range</span>':''}</div>`).join(''):`<div class="empty">${wallets.length?'No buys seen yet. Checks run every 2 minutes while the dashboard is open.':'Add a wallet to start.'}</div>`}
 $('#walForm').onsubmit=e=>{e.preventDefault();const a=$('#walAddr').value.trim();if(!isAddr(a)){toast('Not a Solana wallet address');return}
