@@ -162,6 +162,8 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 <section data-v="home">
   <div class="hd"><h2 id="recapTitle">Recap</h2><div class="stats" id="majors" style="flex:1;max-width:560px"></div></div>
   <div class="card" style="margin-bottom:12px"><h3>Market sessions <span class="mute" style="font-weight:500" id="sesNote"></span></h3><div class="sesgrid" id="sesGrid"></div></div>
+  <div class="hd"><h3>🔥 Trending on Solana</h3><div class="chips" id="trChips"></div></div>
+  <div class="rows" id="trendOut" style="margin-bottom:16px"><div class="empty">Loading…</div></div>
   <div class="hd"><h3>Top runners on Solana · 24h</h3><a class="btn g" href="#trenches">Open trenches</a></div>
   <div class="rows" id="runners"><div class="empty">Loading…</div></div>
   <div class="grid" style="margin-top:12px">
@@ -563,6 +565,19 @@ async function loadMyWallet(){const a=S.myWallet;const box=$('#myWalRows');$('#m
 $('#myWalForm').onsubmit=e=>{e.preventDefault();const a=$('#myWal').value.trim();if(a&&!isAddr(a)){toast('That is not a wallet address');return}S.myWallet=a;put('settings',S);loadMyWallet()};
 function recapTitle(){const since=lastVisit?Date.now()-lastVisit:0;$('#recapTitle').textContent=since>60000?`Since your last visit · ${ago(since)} ago`:'Last 24 hours'}
 
+/* trending on solana (GeckoTerminal trending pools) */
+const TR={d:get('trd','1h'),cache:{}};const TRD=[['5m','5m'],['1h','1h'],['6h','6h'],['24h','24h']];
+function trChips(){$('#trChips').innerHTML=TRD.map(([k,n])=>`<button class="chip${TR.d===k?' cur':''}" data-trd="${k}">${n}</button>`).join('');
+  $('#trChips').querySelectorAll('[data-trd]').forEach(b=>b.onclick=()=>{TR.d=b.dataset.trd;put('trd',TR.d);trChips();loadTrending()})}
+async function loadTrending(force){const d=TR.d,c=TR.cache[d];const out=$('#trendOut');
+  if(c&&!force&&Date.now()-c.t<180000){render(c.rows);return}
+  if(!c)out.innerHTML='<div class="empty">Loading…</div>';
+  try{const r=await j(`https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?duration=${d}&page=1`);
+    const order=[];for(const x of(r.data||[])){const a=String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,'');if(isAddr(a)&&!SKIP.has(a)&&!order.includes(a))order.push(a)}
+    const m=await dsTokens(order.slice(0,20));const rows=order.map(a=>m[a]).filter(Boolean).slice(0,12);if(!rows.length)throw 0;TR.cache[d]={t:Date.now(),rows};render(rows)}
+  catch(e){if(c)render(c.rows);else out.innerHTML='<div class="empty">Trending list is busy right now. It retries in a few minutes.</div>'}
+  function render(rows){const ch={'5m':'m5','1h':'h1','6h':'h6','24h':'h24'}[d];out.innerHTML=RH.replace('>1h<',`>${d}<`)+rows.map(p=>tokenRow(p,{ch})).join('')}}
+
 /* news */
 const FEEDS=['https://cointelegraph.com/rss','https://www.coindesk.com/arc/outboundfeeds/rss/','https://decrypt.co/feed','https://bitcoinist.com/feed/'];
 const REG={All:null,'Asia & Gulf':/china|hong kong|japan|korea|singapore|asia|india|tokyo|seoul|thai|vietnam|indonesia|philippin|uae|dubai|abu dhabi|bahrain|saudi|gulf|qatar|kuwait|middle east|binance|okx|bybit/i,Europe:/europe|\beu\b|ecb|\buk\b|britain|london|mica|germany|france|swiss|switzerland|euro\b|spain|italy|netherlands/i,US:/\bus\b|u\.s\.|america|\bfed\b|federal reserve|\bsec\b|cftc|trump|congress|senate|\betf|nasdaq|wall street|treasury|powell|coinbase/i,'Solana & memes':/solana|\bsol\b|pump\.fun|memecoin|meme coin|bonk|jupiter|raydium|popcat|wif\b/i};
@@ -693,10 +708,11 @@ $('#speedBtn').onclick=async()=>{const b=$('#speedBtn');b.disabled=true;b.textCo
 
 /* start */
 recapTitle();renderAlerts();renderIns();fillSettings();renderJournal();route();
-majors();trending();runners();refreshWatch();loadNews();checkWallets();
+trChips();loadTrending();majors();trending();runners();refreshWatch();loadNews();checkWallets();
 setInterval(()=>{if(document.hidden)return;majors();refreshWatch();if(location.hash==='#list')renderPortfolio();if(location.hash==='#trenches')scanNow()},60000);
 setInterval(()=>{if(!document.hidden)checkWallets()},120000);
 setInterval(()=>{if(!document.hidden){runners();trending()}},300000);
+setInterval(()=>{if(!document.hidden&&(location.hash===''||location.hash==='#home'))loadTrending(true)},180000);
 }
 </script>
 </body>
