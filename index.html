@@ -76,7 +76,9 @@ input,select{height:40px;border-radius:10px;border:1px solid var(--line);backgro
 input:focus{outline:none;border-color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .pill{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11px;font-weight:700}
-.pill.g{background:rgba(46,229,157,.12);color:var(--up)}.pill.r{background:rgba(255,92,108,.14);color:var(--down)}.pill.y{background:rgba(255,181,71,.14);color:var(--warn)}.pill.n{background:var(--hover);color:var(--mute)}
+.pill.g{background:rgba(46,229,157,.12);color:var(--up)}.pill.r{background:rgba(255,92,108,.14);color:var(--down)}.pill.y{background:rgba(255,181,71,.14);color:var(--warn)}.pill.n{background:var(--hover);color:var(--mute)}.pill.p{background:rgba(139,124,255,.15);color:#b3a8ff}.pill.b{background:rgba(77,163,255,.15);color:#7cc0ff}.pill.o{background:rgba(255,128,64,.15);color:#ff9a5c}
+.wrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}.wrow:last-child{border-bottom:0}.wrow .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}.wrow .pc{font-weight:700;min-width:58px;text-align:right}
+.wscroll{max-height:520px;overflow:auto;margin-top:6px}
 .note{font-size:12px;color:var(--mute);margin-top:8px}
 .empty{color:var(--mute);font-size:13px;padding:14px 4px}
 
@@ -285,6 +287,9 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
     <div class="card"><h3>Internet speed</h3><div class="stats" id="speedOut"><div class="stat"><span>Download</span><b class="num">–</b></div><div class="stat"><span>Ping</span><b class="num">–</b></div></div><div style="margin-top:10px"><button id="speedBtn">Run speed test</button></div></div>
     <div class="card"><h3>Insiders on X</h3><div id="insList"></div>
       <form id="insForm" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input id="insHandle" placeholder="@handle" style="flex:1 1 110px"><input id="insName" placeholder="Name" style="flex:1 1 110px"><button class="g">Add</button></form></div>
+    <div class="card"><h3>Famous wallets</h3><div id="kolList" style="max-height:260px;overflow:auto"></div>
+      <form id="kolForm" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input id="kolName" placeholder="Name (e.g. Ansem)" style="flex:1 1 110px" required><input id="kolAddr" placeholder="Wallet address" style="flex:2 1 180px" required><button class="g">Add</button></form>
+      <div class="note">These get a ⭐ tag when they hold a token. Starter list from MadeOnSol's public KOL tracker; add leaked wallets you find.</div></div>
     <div class="card"><h3>Your rules</h3>
       <form id="setForm">
         <label>Market cap range for trenches and wallet alerts ($)</label>
@@ -319,6 +324,8 @@ let S=Object.assign({min:20000,max:30000,targets:[100000,500000,1000000],maxSol:
 let ruggers=get('ruggers',{});let follows=get('follows',{});
 let portfolio=get('portfolio',[]),solPx=get('solPx',0);
 let watch=get('watch',[]),wallets=get('wallets',[]),journal=get('journal',[]),alerts=get('alerts',[]),insiders=get('insiders',DEF_INS);
+const DEF_KOLS=[['Cented','CyaE1VxvBrahnPWkqm5VsdCvyS2QmNht2UFrKJHga54o'],['theo','Bi4rd5FH5bYEN8scZ7wevxNZyNmKHdaBcvewdPFxYdLt'],['dv','BCagckXeMChUKrHEd6fKFA1uiWDtcmCXMsqaheLiUPJd'],['Cupsey','2fg5QD1eD7rzNNCsvnhmXFm5hqNgwTTG8p7kQ6f3rx6f'],['decu','4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9'],['Marcell','FixmSpsBa7ew26gWdiqpoMAgKRFgbSXFbGAgfMZw67X'],['Jijo','4BdKaxN8G6ka4GYtQQWk4G4dZRUTX2vQH9GcXdBREFUk'],['Tom','CEUA7zVoDRqRYoeHTP58UHU6TR8yvtVbeLrX1dppqoXJ'],['Scharo','4sAUSQFdvWRBxR8UoLBYbw8CcXuwXWxnN8pXa4mtm5nU'],['Goyim','G3gZWqrYkNmYFKYCyfRCNtGuxdyuE2wiYKkZpiZn4WSS']];
+let kols=get('kols',DEF_KOLS);
 const lastVisit=get('lastVisit',0);put('lastVisit',Date.now());
 
 /* icons + nav */
@@ -508,16 +515,51 @@ function drawMap(nets,hl,dev,sup,dec,sym){const box=$('#mapBox');if(!box)return;
     <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;margin-top:8px;color:var(--mute)">${nets.length?nets.map((n,gi)=>`<span><b style="color:${GCOL[gi%GCOL.length]}">●</b> Group ${gi+1}: ${grpPct[gi].toFixed(2)}%</span>`).join(''):''}<span><b style="color:#8b7cff">●</b> Dev</span><span><b style="color:#3a4452">●</b> Not linked</span></div>
     <div class="${linked>15?'down':linked>5?'warn':'up'}" style="font-size:13px;margin-top:6px;font-weight:600">${nets.length?`Linked wallets hold ${linked.toFixed(2)}% of supply together`:'No linked wallet groups found: top holders look independent'}</div>`;
   box.querySelectorAll('[data-mi]').forEach(g=>g.onclick=()=>{const n=N[+g.dataset.mi];$('#mapInfo').innerHTML=`<div class="li"><span style="width:12px;height:12px;border-radius:50%;background:${col(n)};flex:none"></span><div class="grow"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(n.id)}" target="_blank" rel="noopener">${esc(short(n.id))}</a> ${n.dev?'<span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">Dev</span>':''}${n.group>=0?` <span class="pill y">Group ${n.group+1}</span>`:''}${n.insider?' <span class="pill r">Insider</span>':''}<br><small>${n.pct.toFixed(3)}% of supply</small></div>${trackBtn(n.id,sym+(n.dev?' dev':n.group>=0?' bundle':' holder'))}</div>`})}
-async function loadInsiders(addr,sym,sup,dec,dev,hl){const box=$('#insBox');if(!box)return;let g;
-  const C=loadInsiders.c||(loadInsiders.c={});try{if(C[addr]&&Date.now()-C[addr].t<120000)g=C[addr].g;else{g=await j(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(addr)}/insiders/graph`,{},12000);C[addr]={t:Date.now(),g}}}catch(e){box.innerHTML='<div class="empty">Insider data unavailable right now.</div>';drawMap([],hl||[],dev,sup,dec,sym);return}
+async function loadInsiders(addr,sym,sup,dec,dev,hl){let g;
+  const C=loadInsiders.c||(loadInsiders.c={});try{if(C[addr]&&Date.now()-C[addr].t<120000)g=C[addr].g;else{g=await j(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(addr)}/insiders/graph`,{},12000);C[addr]={t:Date.now(),g}}}catch(e){g=null}
   if(curTok!==addr||!$('#insBox'))return;const nets=(Array.isArray(g)?g:[]).filter(n=>(n.nodes||[]).length);drawMap(nets,hl||[],dev,sup,dec,sym);
-  if(!nets.length){box.innerHTML='<div class="empty up">No linked insider wallets found.</div>';return}
-  box.innerHTML=nets.map((n,ni)=>{const src=new Set((n.links||[]).map(l=>l.source));const nodes=[...n.nodes].sort((a,b)=>(src.has(b.id)-src.has(a.id))||((b.holdings||0)-(a.holdings||0)));
-    const devIn=dev&&nodes.some(x=>x.id===dev);const devLinked=new Set(devIn?(n.links||[]).flatMap(l=>l.source===dev?[l.target]:l.target===dev?[l.source]:[]):[]);
-    const tot=nodes.reduce((s,x)=>s+(x.holdings||0),0);const totPct=sup?tot/10**dec/sup*100:null;
-    return`<div style="margin-bottom:10px"><div class="mute" style="font-size:12px;margin-bottom:4px">Group ${ni+1} · ${nodes.length} wallets linked by ${esc(n.network_type==='transfer'?'transfers':n.network_type||'activity')}${devIn?' · <b style="color:#b3a8ff">includes the dev</b>':''}${totPct!=null?` · hold <b class="${totPct>10?'down':totPct>3?'warn':''}">${totPct.toFixed(2)}%</b> together`:''}</div>
-    ${nodes.map(x=>{const pctH=sup?(x.holdings||0)/10**dec/sup*100:null;const fund=src.has(x.id);
-      return`<div class="li" style="padding:6px 0"><div class="grow"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(short(x.id))}</a> ${x.id===dev?'<span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">Dev</span> ':''}${devLinked.has(x.id)?'<span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">Linked to dev</span> ':''}${fund?'<span class="pill y">Funder</span>':''}<br><small>${pctH!=null?(pctH>0?pctH.toFixed(2)+'% of supply':'sold / holds none'):''}</small></div><a class="btn g" style="height:28px" href="https://solscan.io/account/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">Solscan</a>${trackBtn(x.id,sym+(x.id===dev?' dev':devLinked.has(x.id)?' dev-linked':fund?' insider funder':' insider'))}</div>`}).join('')}</div>`}).join('')+'<div class="note">Wallets RugCheck found linked by transfers, usually one funder and the wallets it sent money to. Tap an address for its GMGN profile, or + Track to follow it.</div>'}
+  if(WS?.addr===addr){WS.nets=g==null?false:nets;renderWal();scanWallets(WS)}}
+let WS=null;
+const kolOf=a=>{const k=kols.find(x=>x[1]===a);return k?k[0]:null};
+function walInfo(){const W=WS,M=new Map();const add=(id,o)=>{if(!id)return;const m=M.get(id)||{id,pct:0,tags:new Set(),group:-1};for(const k in o){if(k==='tags')o.tags.forEach(t=>m.tags.add(t));else if(o[k]!=null)m[k]=o[k]}M.set(id,m)};
+  for(const h of W.holders)add(h.id,{pct:h.pct,acc:h.acc,pool:h.pool,poolName:h.poolName,holder:true,tags:h.insider?['insider']:[]});
+  (W.nets||[]).forEach((n,gi)=>{const src=new Set((n.links||[]).map(l=>l.source));const devIn=W.dev&&n.nodes.some(x=>x.id===W.dev);const dl=new Set(devIn?(n.links||[]).flatMap(l=>l.source===W.dev?[l.target]:l.target===W.dev?[l.source]:[]):[]);
+    n.nodes.forEach(x=>{const ph=W.sup?(x.holdings||0)/10**W.dec/W.sup*100:0;const t=['insider'];if(src.has(x.id))t.push('funder');if(dl.has(x.id))t.push('devlink');const cur=M.get(x.id);add(x.id,{group:gi,pct:Math.max(cur?.pct||0,ph),tags:t})})});
+  if(W.dev)add(W.dev,{tags:['dev']});
+  for(const m of M.values()){const t=W.tags[m.id];if(t){t.sniper&&m.tags.add('sniper');t.bot&&m.tags.add('bot');t.fresh&&m.tags.add('fresh');m.note=t.note}if(kolOf(m.id))m.tags.add('famous');if(wallets.some(w=>w.addr===m.id))m.tags.add('tracked');if(ruggers[m.id])m.tags.add('rugger')}
+  return M}
+const TAGL={dev:['Dev','p'],funder:['Funder','y'],devlink:['Linked to dev','p'],insider:['Insider','r'],sniper:['Sniper','o'],bot:['Bot','r'],fresh:['Fresh wallet','y'],famous:['⭐','b'],tracked:['Tracked','g'],rugger:['Rugger','r']};
+function tagHtml(m){const out=[];if(m.pool)out.push(`<span class="pill n">${esc(m.poolName||'Pool')}</span>`);if(m.group>=0)out.push(`<span class="pill y">Group ${m.group+1}</span>`);
+  for(const k of ['dev','famous','sniper','bot','insider','funder','devlink','fresh','rugger','tracked'])if(m.tags.has(k)){const[l,c]=TAGL[k];out.push(`<span class="pill ${c}">${k==='famous'?'⭐ '+esc(kolOf(m.id)):k==='tracked'?'Tracked: '+esc(wallets.find(w=>w.addr===m.id)?.name||'yes'):l}</span>`)}
+  return out.join('')}
+function wRow(m){return`<div class="wrow"><div class="grow" style="min-width:0"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">${esc(short(m.id))}</a><div class="tags">${tagHtml(m)}</div>${m.note?`<small class="mute">${esc(m.note)}</small>`:''}</div><span class="num pc">${m.pct>0?(m.pct>=1?m.pct.toFixed(2):m.pct.toFixed(3))+'%':'<span class="dim">0%</span>'}</span>${m.pool?'':trackBtn(m.id,WS.sym+(m.tags.has('dev')?' dev':m.tags.has('famous')?' '+kolOf(m.id):m.tags.has('sniper')?' sniper':m.tags.has('insider')?' insider':' holder'))}</div>`}
+const INSF=[['all','All'],['dev','Dev'],['funder','Funders'],['insider','Insiders'],['sniper','Snipers'],['bot','Bots'],['famous','⭐ Famous']];
+function renderWal(){const W=WS;if(!W||curTok!==W.addr||!$('#holdBox'))return;const M=walInfo();
+  const hs=[...M.values()].filter(m=>m.holder).sort((a,b)=>b.pct-a.pct).slice(0,20);
+  $('#holdBox').innerHTML=hs.length?`<div class="wscroll">${hs.map(wRow).join('')}</div><div class="note">Pools are labelled and left out of the holder count. Sniper, Bot and Fresh tags come from your RPC link.</div>`:'<div class="empty">Holder list not available. Use the Solscan link.</div>';
+  const role=['dev','funder','devlink','insider','sniper','bot','famous','fresh','rugger'];const ins=[...M.values()].filter(m=>!m.pool&&role.some(r=>m.tags.has(r)));
+  const cnt=k=>k==='all'?ins.length:ins.filter(m=>m.tags.has(k)).length;
+  $('#insChips').innerHTML=INSF.map(([k,n])=>`<button class="chip${W.filter===k?' cur':''}" data-insf="${k}">${n} ${cnt(k)}</button>`).join('');
+  document.querySelectorAll('[data-insf]').forEach(b=>b.onclick=()=>{W.filter=b.dataset.insf;renderWal()});
+  const rank=m=>m.tags.has('dev')?0:m.tags.has('famous')?1:m.tags.has('funder')?2:3;
+  const list=ins.filter(m=>W.filter==='all'||m.tags.has(W.filter)).sort((a,b)=>rank(a)-rank(b)||b.pct-a.pct);
+  const linked=(W.nets||[]).length?(W.nets.reduce((s,n)=>s+n.nodes.reduce((t,x)=>t+(W.sup?(x.holdings||0)/10**W.dec/W.sup*100:0),0),0)):0;
+  $('#insBox').innerHTML=(W.nets===null?'<div class="loading">Checking linked wallets…</div>':'')+(W.nets===false?'<div class="note">RugCheck insider data unavailable right now.</div>':'')+
+    (list.length?`<div class="wscroll">${list.map(wRow).join('')}</div>`:W.nets!==null?`<div class="empty ${W.filter==='all'?'up':''}">${W.filter==='all'?'No insider, sniper, bot or famous wallets found in the top holders.':'None in this group.'}</div>`:'')+
+    ((W.nets||[]).length?`<div class="${linked>15?'down':linked>5?'warn':'up'}" style="font-size:13px;margin-top:8px;font-weight:600">${W.nets.length} linked group${W.nets.length>1?'s':''} hold ${linked.toFixed(2)}% together</div>`:'')}
+async function scanWallets(W){const note=$('#scanNote');if(!note)return;
+  if(!S.rpc){note.innerHTML='Add your RPC link in More → Your rules (a free Helius key works) to tag <b>snipers</b>, <b>bots</b> and <b>fresh wallets</b>.';return}
+  const C=scanWallets.c||(scanWallets.c={});if(C[W.addr]&&Date.now()-C[W.addr]<300000){note.textContent='Sniper and bot tags checked in the last 5 minutes.';return}
+  const todo=W.holders.filter(h=>!h.pool).slice(0,20);let done=0;note.textContent=`Checking ${todo.length} wallets for snipers and bots…`;
+  const one=async h=>{const t={};try{
+      if(W.launch&&h.acc){const s=await rpc('getSignaturesForAddress',[h.acc,{limit:1000}]);if(s?.length&&s.length<1000){const f=s[s.length-1].blockTime;if(f){const d=f-W.launch;if(d<=15){t.sniper=1;t.note=`First buy ${Math.max(0,Math.round(d))}s after launch`}}}}
+      const o=await rpc('getSignaturesForAddress',[h.id,{limit:300}]);if(o?.length){const span=(o[0].blockTime||0)-(o[o.length-1].blockTime||0);
+        if(o.length>=300&&span<3600){t.bot=1;t.note=(t.note?t.note+' · ':'')+`300+ transactions in ${Math.max(1,Math.round(span/60))} min`}
+        else if(o.length<300&&W.launch&&(o[o.length-1].blockTime||0)>W.launch-86400){t.fresh=1;t.note=(t.note?t.note+' · ':'')+`Wallet first used ${ago(Date.now()-o[o.length-1].blockTime*1000)} ago`}}
+    }catch(e){t.err=1}W.tags[h.id]=t;done++;if(WS===W&&curTok===W.addr&&$('#scanNote'))$('#scanNote').textContent=`Checking wallets… ${done}/${todo.length}`};
+  const q=[...todo];await Promise.all([0,1,2,3].map(async()=>{while(q.length)await one(q.shift())}));
+  if(WS!==W||curTok!==W.addr)return;C[W.addr]=Date.now();const errs=todo.filter(h=>W.tags[h.id]?.err).length;
+  renderWal();const n2=$('#scanNote');if(n2)n2.textContent=errs===todo.length?'Your RPC link did not answer, so sniper and bot tags are missing. Check the link in More → Your rules.':`Checked ${todo.length} top wallets: Sniper = bought within 15s of launch, Bot = 300+ transactions in under an hour, Fresh = wallet first used around launch.`}
 async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.innerHTML='<div class="card warn">That does not look like a Solana token address.</div>';return}
   quiet=quiet&&curTok===addr;curTok=addr;const keepTweet=quiet?$('#tweetBox'):null;const keepChart=quiet?$('#chartFrame'):null;const sy=scrollY;
   if(!quiet)out.innerHTML='<div class="card loading">Checking price, DEX paid, RugCheck, holders and the linked tweet…</div>';else{const b=$('#tokRefresh');if(b){b.disabled=true;b.textContent='Refreshing…'}}const e=encodeURIComponent(addr);
@@ -583,12 +625,14 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   </div>
   ${verdict}
   <div class="card" style="margin-top:12px;padding:10px" id="chartCard">${p?.pairAddress?`<iframe class="chartBox" id="chartFrame" title="${esc(sym)} chart" loading="lazy" src="https://dexscreener.com/solana/${encodeURIComponent(p.pairAddress)}?embed=1&loadChartSettings=0&trades=0&tabs=0&info=0&chartLeftToolbar=0&chartTheme=dark&theme=dark&chartStyle=1&chartType=usd&interval=1"></iframe>`:`<div class="empty">No chart yet: DexScreener hasn't indexed this token. <a class="btn g" href="https://pump.fun/coin/${encodeURIComponent(addr)}" target="_blank" rel="noopener">Chart on Pump.fun</a> <a class="btn g" href="https://gmgn.ai/sol/token/${encodeURIComponent(addr)}" target="_blank" rel="noopener">Chart on GMGN</a></div>`}</div>
+  <div class="cols" style="margin-top:12px">
+   <div class="card"><h3>Top holders ${holders!=null?`<span class="pill n">${holders.toLocaleString()} holders</span>`:''}</h3><div id="holdBox"><div class="loading">Loading holders…</div></div></div>
+   <div class="card"><h3>Top insiders <span class="mute" style="font-weight:500;font-size:12px">dev · funders · snipers · bots · famous</span></h3><div class="chips" id="insChips" style="margin-bottom:4px"></div><div id="insBox"><div class="loading">Checking linked wallets…</div></div><div id="scanNote" class="note"></div></div>
+  </div>
   <div class="cols">
    <div style="display:grid;gap:12px;align-content:start">
     <div class="card"><h3>Holder map <span class="mute" style="font-weight:500;font-size:12px">bundles &amp; linked wallets</span></h3><div id="mapBox"><div class="loading">Drawing holder map…</div></div><div id="mapInfo" style="margin-top:8px"></div></div>
     <div class="card"><h3>Linked tweet</h3><div class="tweet" id="tweetBox"></div></div>
-    <div class="card"><h3>Top holders ${holders!=null?`<span class="pill n">${holders.toLocaleString()} holders</span>`:''}</h3>${allH.length?`<div class="tbl"><table><thead><tr><th>Wallet</th><th style="text-align:right">Share</th><th></th><th></th></tr></thead><tbody>${allH.slice(0,12).map(h=>{const k=kaOf(h);return`<tr><td><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(h.owner||h.address)}" target="_blank" rel="noopener">${esc(short(h.owner||h.address))}</a></td><td class="num" style="text-align:right">${(+h.pct).toFixed(2)}%</td><td>${k?`<span class="pill ${/CREATOR/i.test(k.type)?'r':'n'}">${esc(/CREATOR/i.test(k.type)?'Dev':(k.name||k.type)+(isPool(h)?' pool':''))}</span>`:''}${h.insider?' <span class="pill r">Insider</span>':''}</td><td style="text-align:right">${isPool(h)?'':trackBtn(h.owner||h.address,sym+' holder')}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Not available. Use the Solscan link.</div>'}<div class="note">Pool accounts are labelled and left out of the holder count and the top 10.</div></div>
-    <div class="card"><h3>Insider wallets ${rep?.graphInsidersDetected>0?`<span class="pill r">${rep.graphInsidersDetected} linked</span>`:''}</h3><div id="insBox"><div class="loading">Checking for linked wallets…</div></div></div>
    </div>
    <div style="display:grid;gap:12px;align-content:start">
     <div class="card"><h3>Safety checks</h3>
@@ -608,7 +652,8 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
   $('#tokRefresh').onclick=()=>lookup(addr,true);
-  loadInsiders(addr,sym,sup,dec,rep?.creator,allH.slice(0,40).map(h=>({id:h.owner||h.address,pct:+h.pct||0,pool:isPool(h),insider:!!h.insider})));
+  {const prev=WS&&WS.addr===addr?WS:null;WS={addr,sym,sup,dec,dev:rep?.creator||null,launch:p?.pairCreatedAt?p.pairCreatedAt/1000:null,filter:prev?.filter||'all',nets:prev?.nets||null,tags:prev?.tags||{},holders:allH.slice(0,40).map(h=>{const k=kaOf(h);return{id:h.owner||h.address,acc:h.address,pct:+h.pct||0,pool:isPool(h),poolName:isPool(h)?(k?.name||'Pool'):'',insider:!!h.insider}})};renderWal()}
+  loadInsiders(addr,sym,sup,dec,rep?.creator,WS.holders);
   $('#followBtn')&&($('#followBtn').onclick=()=>{followDev(rep.creator,sym);lookup(addr,true)});
   $('#flagBtn')&&($('#flagBtn').onclick=()=>{flagDev(rep.creator,{mint:addr,sym,why:'flagged by you',manual:true,t:Date.now()});toast('Dev added to your rugger list');lookup(addr)});
   $('#unflagBtn')&&($('#unflagBtn').onclick=()=>{unflagDev(rep.creator);toast('Dev removed from your list');lookup(addr)});
@@ -735,7 +780,7 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-coin]'))return;
 function openCoin(id){curCoin=id;location.hash='coin';loadCoin(id)}
 const fmtN=n=>n==null?'–':Number(n).toLocaleString(undefined,{maximumFractionDigits:0});
 async function loadCoin(id,quiet){const out=$('#coinOut');if(!quiet)out.innerHTML='<div class="card loading">Loading coin from CoinGecko…</div>';
-  let c;try{c=await cgGet('coin:'+id,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`)}catch(e){out.innerHTML='<div class="card"><p class="mute">CoinGecko is busy (free plan limit). Try again in a minute.</p><button class="g" onclick="location.reload()">Reload</button></div>';return}
+  let c;try{c=await cgGet('coin:'+id,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`)}catch(e){const n=(loadCoin.r=(loadCoin.r||0)+1);if(n<=4&&curCoin===id){out.innerHTML=`<div class="card loading">CoinGecko's free plan is busy, retrying in ${8*n}s… (${n}/4)</div>`;setTimeout(()=>curCoin===id&&loadCoin(id),8000*n)}else{loadCoin.r=0;out.innerHTML='<div class="card"><p class="mute">CoinGecko is busy (free plan limit). Try again in a minute.</p><button class="g" id="coinRetry">Try again</button></div>';$('#coinRetry').onclick=()=>loadCoin(id)}return}loadCoin.r=0;
   if(curCoin!==id)return;const m=c.market_data||{},U=k=>m[k]?.usd;const sol=c.platforms?.solana||c.detail_platforms?.solana?.contract_address||'';
   const ch=k=>m['price_change_percentage_'+k+'_in_currency']?.usd??m['price_change_percentage_'+k];
   const fromAth=m.ath_change_percentage?.usd;const desc=String(c.description?.en||'').replace(/<[^>]*>/g,'').split(/\n\s*\n/)[0].slice(0,600);
@@ -892,6 +937,9 @@ $('#jIn').oninput=()=>{const v=+$('#jIn').value;const w=$('#jWarn');w.hidden=!(v
 $('#jForm').onsubmit=e=>{e.preventDefault();journal.unshift({t:Date.now(),tok:$('#jTok').value.trim(),in:+$('#jIn').value,out:$('#jOut').value===''?null:+$('#jOut').value,mc:parseMc($('#jMc').value)});put('journal',journal);e.target.reset();$('#jWarn').hidden=true;renderJournal();toast('Trade saved')};
 
 /* tools */
+function renderKols(){$('#kolList').innerHTML=kols.length?kols.map(([n,a],i)=>`<div class="li"><div class="grow"><b>⭐ ${esc(n)}</b><br><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(a)}" target="_blank" rel="noopener">${esc(short(a))}</a></div>${trackBtn(a,n)}<button class="x" data-krm="${i}" aria-label="Remove">✕</button></div>`).join(''):'<div class="empty">No famous wallets yet.</div>';
+  document.querySelectorAll('[data-krm]').forEach(b=>b.onclick=()=>{kols.splice(+b.dataset.krm,1);put('kols',kols);renderKols()})}
+$('#kolForm').onsubmit=e=>{e.preventDefault();const a=$('#kolAddr').value.trim();if(!isAddr(a)){toast('That is not a Solana wallet address');return}if(kols.some(k=>k[1]===a)){toast('Already on the list');return}kols.push([$('#kolName').value.trim(),a]);put('kols',kols);e.target.reset();renderKols();toast('Added to famous wallets')};
 function renderIns(){$('#insList').innerHTML=insiders.map(([h,n],i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc(n.slice(0,1).toUpperCase())}</div><a class="grow" href="https://x.com/${encodeURIComponent(h)}" target="_blank" rel="noopener"><b>${esc(n)}</b><br><small>@${esc(h)}</small></a><button class="x" data-irm="${i}" aria-label="Remove">✕</button></div>`).join('');
   document.querySelectorAll('[data-irm]').forEach(b=>b.onclick=()=>{insiders.splice(+b.dataset.irm,1);put('insiders',insiders);renderIns()})}
 $('#insForm').onsubmit=e=>{e.preventDefault();const h=$('#insHandle').value.trim().replace(/^@/,'');if(!/^\w{1,15}$/.test(h)){toast('Enter a valid X handle');return}insiders.push([h,$('#insName').value.trim()||h]);put('insiders',insiders);e.target.reset();renderIns()};
@@ -912,7 +960,7 @@ $('#autoBtn').onclick=()=>{S.auto=S.auto===false;put('settings',S);autoBtn();dev
 const AUTO=()=>S.auto!==false&&!document.hidden;
 
 /* start */
-autoBtn();recapTitle();renderAlerts();devWatch();renderIns();fillSettings();renderJournal();route();
+autoBtn();recapTitle();renderAlerts();devWatch();renderIns();renderKols();fillSettings();renderJournal();route();
 trChips();loadTrending();majors();trending();runners();refreshWatch();loadNews();checkWallets();
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#markets'&&Date.now()%120000<60000)loadMarkets();majors();refreshWatch();if(location.hash==='#list')renderPortfolio()},60000);
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#trenches')scanNow();if(location.hash==='#token'&&curTok)lookup(curTok,true)},30000);
