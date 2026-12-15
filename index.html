@@ -3,166 +3,237 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
 <title>Trench desk</title>
-<meta name="description" content="Personal Solana meme coin dashboard: recap, token lookup, trench scanner, wallet tracking, market sessions and news.">
+<meta name="description" content="Personal Solana meme coin terminal: recap, token lookup with linked tweets, trench scanner, wallet tracking, market sessions, news and trade journal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
 <style>
-:root{color-scheme:light dark;
---bg:light-dark(#ffffff,#07130d);--panel:light-dark(#f3f8f5,#0d2018);--line:light-dark(#dfe8e3,#1d3a2d);
---ink:light-dark(#0b0b10,#e9f5ee);--mute:light-dark(#5b6660,#93a99c);
---acc:#00a862;--accInk:#ffffff;--up:light-dark(#00874f,#3ddc8f);--down:light-dark(#c62f2f,#ff7272);--warn:light-dark(#a86400,#ffb547)}
+:root{color-scheme:dark;--bg:#0b0d10;--bg2:#111419;--card:#151920;--hover:#1b2029;--line:#222832;--ink:#e8eaed;--mute:#7c8592;--dim:#525a66;
+--up:#2ee59d;--down:#ff5c6c;--warn:#ffb547;--acc:#2ee59d;--acc2:#8b7cff;--r:12px;--side:76px}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;margin:0}
-h2{font-size:22px;margin-bottom:12px}h3{font-size:16px;margin-bottom:8px}
-a{color:inherit}
-.wrap{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin:0 auto}
-header{background:var(--acc);color:var(--accInk);padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:12px}
-header .wrap{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
-header h1{font-size:26px}
-#clock{font-weight:600;font-variant-numeric:tabular-nums}
-#sessions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
-.ses{background:rgba(0,0,0,.18);border-radius:10px;padding:8px 10px;font-size:13px}
-.ses b{display:block;font-size:15px}
-.ses.on{background:#fff;color:#0b0b10}
-.ses .st{font-weight:600}
-#sesNote{font-size:13px;margin-top:8px;opacity:.95}
-nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
-nav a{flex:none;text-decoration:none;padding:12px 12px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
-nav a.cur{color:var(--ink);border-color:var(--acc)}
-main{padding-block:20px 60px}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.num,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}.mute{color:var(--mute)}.dim{color:var(--dim)}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.01em}
+h2{font-size:20px}h3{font-size:14px;font-weight:600}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:rgba(11,13,16,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.topin{display:flex;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;flex:none}
+.logo i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--acc),#16a36b);display:grid;place-items:center;color:#06130c;font-style:normal;font-weight:800;font-size:13px}
+.search{flex:1;position:relative;max-width:560px}
+.search input{width:100%;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);padding:0 12px 0 36px;font:16px Inter,sans-serif}
+.search input:focus{outline:none;border-color:var(--acc)}
+.search svg{position:absolute;left:11px;top:11px;width:18px;height:18px;color:var(--mute)}
+.ses{display:flex;gap:6px;flex:none}
+.sp{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:99px;background:var(--bg2);border:1px solid var(--line);font-size:12px;font-weight:600;white-space:nowrap}
+.sp b{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.sp.on b{background:var(--up);box-shadow:0 0 8px var(--up)}
+.sp .t{color:var(--mute);font-weight:500}
+#clock{font-size:12px;color:var(--mute);flex:none}
+
+/* shell */
+.shell{display:grid;grid-template-columns:var(--side) minmax(0,1fr)}
+.side{position:sticky;top:61px;height:calc(100vh - 61px);border-right:1px solid var(--line);padding:10px 8px;display:flex;flex-direction:column;gap:4px}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 4px;border-radius:10px;color:var(--mute);font-size:11px;font-weight:600}
+.nav a svg{width:22px;height:22px}
+.nav a:hover{background:var(--hover);color:var(--ink)}
+.nav a.cur{background:var(--hover);color:var(--acc)}
+main{padding:16px max(16px,env(safe-area-inset-right,0px)) 40px 16px;max-width:1400px}
 section[data-v]{display:none}section[data-v].cur{display:block}
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
-.kpi span{display:block;font-size:12px;color:var(--mute)}.kpi b{font-size:18px;font-family:"Space Grotesk",sans-serif}
-.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}.mute{color:var(--mute)}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-input,select,textarea{font:16px Inter,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
-input:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button,.btn{font:600 14px Inter,sans-serif;min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--acc);background:var(--acc);color:var(--accInk);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
-button.ghost,.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:none;background:rgba(11,13,16,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+.bar .nav{display:grid;grid-template-columns:repeat(5,1fr)}
+
+/* blocks */
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 12px;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.card>h3{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.stat span{display:block;font-size:11px;color:var(--mute);font-weight:500}
+.stat b{font-size:16px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--bg2);color:var(--mute);font:600 12px Inter,sans-serif;cursor:pointer}
+.chip.cur{border-color:var(--acc);color:var(--acc);background:rgba(46,229,157,.08)}
+button,.btn{height:36px;padding:0 14px;border-radius:10px;border:0;background:var(--acc);color:#06130c;font:700 13px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn.g,button.g{background:var(--hover);color:var(--ink);border:1px solid var(--line)}
+button.x{height:28px;padding:0 9px;background:transparent;color:var(--mute);border:1px solid var(--line)}
 button:disabled{opacity:.5}
-button.x{min-height:32px;padding:4px 10px;font-size:13px}
+input,select{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);padding:0 12px;font:16px Inter,sans-serif}
+input:focus{outline:none;border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pill{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11px;font-weight:700}
+.pill.g{background:rgba(46,229,157,.12);color:var(--up)}.pill.r{background:rgba(255,92,108,.14);color:var(--down)}.pill.y{background:rgba(255,181,71,.14);color:var(--warn)}.pill.n{background:var(--hover);color:var(--mute)}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+.empty{color:var(--mute);font-size:13px;padding:14px 4px}
+
+/* token rows */
+.rows{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--card)}
+.rh,.tr{display:grid;grid-template-columns:minmax(170px,2.2fr) .7fr 1fr 1fr 1fr .8fr 1.4fr .8fr 104px;gap:10px;align-items:center;padding:10px 14px}
+.rh{font-size:11px;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line);background:var(--bg2)}
+.tr{border-bottom:1px solid var(--line);cursor:pointer}
+.tr:last-child{border-bottom:0}
+.tr:hover{background:var(--hover)}
+.tk{display:flex;align-items:center;gap:10px}
+.av{width:36px;height:36px;border-radius:10px;flex:none;background:var(--hover);display:grid;place-items:center;font-weight:800;font-size:14px;overflow:hidden;color:#06130c}
+.av img{width:100%;height:100%;object-fit:cover}
+.tk b{display:block;font-size:14px}
+.tk small{display:block;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r{text-align:right}
+.bs{height:6px;border-radius:99px;background:var(--down);overflow:hidden;margin-top:4px}
+.bs i{display:block;height:100%;background:var(--up)}
+.bsn{display:flex;justify-content:space-between;font-size:11px}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+
+/* list rows */
+.li{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border:0}
+.li .grow{flex:1}
+.li small{color:var(--mute);font-size:12px}
+
+/* lookup */
+.thead{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.thead .av{width:56px;height:56px;border-radius:14px;font-size:22px}
+.links{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.links a{height:32px;display:inline-flex;align-items:center;padding:0 11px;border-radius:8px;background:var(--hover);border:1px solid var(--line);font-size:12px;font-weight:600}
+.links a:hover{border-color:var(--acc)}
+.cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.chk{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.chk:last-child{border:0}
+.tweet{min-height:60px}
+.addr{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+
+/* sessions block */
+.sesgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sbox{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sbox.on{border-color:rgba(46,229,157,.5);background:rgba(46,229,157,.06)}
+.sbox b{display:flex;align-items:center;gap:6px}
+.sbox small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font-size:11px;color:var(--dim);font-weight:600}
 .tbl{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--mute);font-weight:600}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--line)}
-.pill.g{background:var(--acc);color:#fff}.pill.r{background:var(--down);color:#fff}.pill.y{background:var(--warn);color:#111}
-.links{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.links a{font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;font-weight:600}
-.addr{font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow-wrap:anywhere}
-.list{list-style:none;margin:0;padding:0}.list li{padding:8px 0;border-bottom:1px solid var(--line)}
-.list li:last-child{border:0}
-.small{font-size:13px}.note{font-size:13px;color:var(--mute);margin-top:8px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
-.tabs button.cur{background:var(--acc);color:#fff;border-color:var(--acc)}
-#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;max-width:90vw;z-index:9}
-.loading{color:var(--mute);font-size:14px}
-@media(max-width:600px){#sessions{grid-template-columns:1fr}header h1{font-size:22px}
-.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;max-width:90vw;z-index:30}
+.loading{color:var(--mute);font-size:13px}
+label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
+
+@media(max-width:1100px){.ses .t{display:none}#clock{display:none}}
+@media(max-width:900px){
+ .rh{display:none}
+ .tr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tk mc" "meta meta";row-gap:6px}
+ .tr>.c-tk{grid-area:tk}.tr>.c-mc{grid-area:mc;text-align:right}
+ .tr>.c-age,.tr>.c-liq,.tr>.c-vol,.tr>.c-ch,.tr>.c-bs,.tr>.c-bot,.tr>.c-act{display:none}
+ .tr>.meta{grid-area:meta;display:flex!important}
+ .cols{grid-template-columns:1fr}}
+.meta{display:none;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);align-items:center}
+.meta .bs{width:70px;margin:0}
+@media(max-width:720px){
+ .shell{grid-template-columns:1fr}.side{display:none}.bar{display:block}
+ main{padding:12px 12px calc(90px + env(safe-area-inset-bottom,0px))}
+ .ses{display:none}.logo span{display:none}
+ .sesgrid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header><div class="wrap">
-  <h1>Trench desk</h1><div id="clock">--:--</div>
-  <div style="flex-basis:100%"><div id="sessions"></div><div id="sesNote"></div></div>
+<header class="top"><div class="topin">
+  <a class="logo" href="#home"><i>TD</i><span>Trench desk</span></a>
+  <form class="search" id="gSearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gAddr" placeholder="Paste token address (CA)" autocomplete="off" spellcheck="false"></form>
+  <div class="ses" id="sesPills"></div>
+  <div id="clock"></div>
 </div></header>
-<nav><div class="wrap" id="nav">
-  <a href="#recap">Recap</a><a href="#lookup">Token lookup</a><a href="#scanner">Trench scanner</a><a href="#wallets">Wallets</a><a href="#news">News</a><a href="#journal">Journal</a><a href="#tools">Tools &amp; settings</a>
-</div></nav>
-<main class="wrap">
 
-<section data-v="recap">
-  <h2 id="recapTitle">Recap</h2>
-  <div class="kpis" id="majors"></div>
-  <div class="grid">
-    <div class="card"><h3>Your watchlist</h3><div id="watchBox" class="loading">Add tokens from Token lookup.</div></div>
-    <div class="card"><h3>Biggest Solana runners (24h)</h3><div id="runners" class="loading">Loading…</div></div>
+<div class="shell">
+<aside class="side"><nav class="nav" id="navSide"></nav></aside>
+<main>
+
+<section data-v="home">
+  <div class="hd"><h2 id="recapTitle">Recap</h2><div class="stats" id="majors" style="flex:1;max-width:560px"></div></div>
+  <div class="card" style="margin-bottom:12px"><h3>Market sessions <span class="mute" style="font-weight:500" id="sesNote"></span></h3><div class="sesgrid" id="sesGrid"></div></div>
+  <div class="hd"><h3>Top runners on Solana · 24h</h3><a class="btn g" href="#trenches">Open trenches</a></div>
+  <div class="rows" id="runners"><div class="empty">Loading…</div></div>
+  <div class="grid" style="margin-top:12px">
+    <div class="card"><h3>Watchlist</h3><div id="watchBox" class="loading">Loading…</div></div>
+    <div class="card"><h3>Alerts</h3><div id="alertsBox"></div><div style="margin-top:10px"><button class="g" id="notifBtn">Turn on alerts</button></div></div>
     <div class="card"><h3>Trending on CoinGecko</h3><div id="trending" class="loading">Loading…</div></div>
     <div class="card"><h3>Rugs and dumps to avoid</h3><div id="rugs" class="loading">Loading…</div></div>
-    <div class="card"><h3>Headlines since your last visit</h3><div id="recapNews" class="loading">Loading…</div></div>
-    <div class="card"><h3>Alerts</h3><div id="alertsBox" class="mute small">No alerts yet.</div><div class="row" style="margin-top:10px"><button id="notifBtn" class="ghost">Turn on phone/desktop alerts</button></div></div>
+    <div class="card"><h3>Headlines since last visit</h3><div id="recapNews" class="loading">Loading…</div></div>
   </div>
 </section>
 
-<section data-v="lookup">
-  <h2>Token lookup</h2>
-  <form id="lookForm" class="row"><input id="lookAddr" placeholder="Paste a Solana token address" style="flex:1 1 320px" autocomplete="off"><button>Check token</button></form>
-  <div id="lookOut" style="margin-top:16px"></div>
+<section data-v="trenches">
+  <div class="hd"><h2>Trenches</h2><div class="row" style="display:flex;gap:8px;align-items:center"><span class="mute" id="scanTime" style="font-size:12px"></span><button class="g" id="scanBtn">Refresh</button></div></div>
+  <div class="chips" id="rangeChips" style="margin-bottom:8px"></div>
+  <div class="chips" id="sortChips" style="margin-bottom:12px"></div>
+  <div class="rows" id="scanOut"><div class="empty">Loading…</div></div>
+  <p class="note">These tokens paid DexScreener for a profile or boost (DEX paid). That's marketing, not safety: tap a token to check it before buying.</p>
 </section>
 
-<section data-v="scanner">
-  <h2>Trench scanner</h2>
-  <p class="small mute" id="scanRange"></p>
-  <div class="row"><button id="scanBtn">Refresh now</button><span class="small mute" id="scanTime"></span></div>
-  <div id="scanOut" style="margin-top:12px" class="loading">Loading…</div>
-  <p class="note">Tokens here have paid for a DexScreener profile or boost (DEX paid). Always run Check token before buying: a paid profile is not a safety check.</p>
+<section data-v="token">
+  <div id="lookOut"><div class="card"><h3>Token lookup</h3><p class="mute">Paste a token address in the search bar at the top, or tap any token.</p></div></div>
 </section>
 
 <section data-v="wallets">
-  <h2>Wallet tracking</h2>
-  <form id="walForm" class="row"><input id="walAddr" placeholder="Wallet address" style="flex:2 1 260px" autocomplete="off"><input id="walName" placeholder="Name (e.g. Ansem)" style="flex:1 1 140px"><button>Track</button></form>
-  <div id="walList" style="margin-top:12px"></div>
-  <h3 style="margin-top:20px">Recent buys by tracked wallets</h3>
-  <div id="walActivity" class="mute small">Add a wallet to start.</div>
-  <p class="note">Reads public on-chain data only. Buys inside your market cap range are marked and trigger an alert. The free public Solana connection is slow and sometimes refuses requests; add your own RPC link in Tools &amp; settings for reliable tracking.</p>
+  <div class="hd"><h2>Wallet tracker</h2></div>
+  <form id="walForm" class="card" style="display:flex;gap:8px;flex-wrap:wrap"><input id="walAddr" placeholder="Wallet address" style="flex:2 1 260px" autocomplete="off" spellcheck="false"><input id="walName" placeholder="Name, e.g. Ansem" style="flex:1 1 140px"><button>Track wallet</button></form>
+  <div class="grid" style="margin-top:12px">
+    <div class="card"><h3>Tracked wallets</h3><div id="walList"></div></div>
+    <div class="card" style="grid-column:span 2;min-width:0"><h3>Latest buys</h3><div id="walActivity"></div></div>
+  </div>
+  <p class="note">Public on-chain data only. Buys inside your market cap range get a badge and an alert. The free Solana connection is slow; add your own RPC link in Settings for steady tracking.</p>
 </section>
 
 <section data-v="news">
-  <h2>Market news</h2>
-  <div class="tabs" id="newsTabs"></div>
-  <div id="newsOut" class="loading">Loading…</div>
+  <div class="hd"><h2>News</h2></div>
+  <div class="chips" id="newsTabs" style="margin-bottom:12px"></div>
+  <div class="card" id="newsOut"><div class="loading">Loading…</div></div>
 </section>
 
-<section data-v="journal">
-  <h2>Trade journal</h2>
-  <form id="jForm" class="row">
-    <input id="jTok" placeholder="Token" style="flex:1 1 140px" required>
-    <input id="jIn" type="number" step="0.01" min="0" placeholder="SOL in" style="flex:1 1 100px" required>
-    <input id="jOut" type="number" step="0.01" min="0" placeholder="SOL out (if sold)" style="flex:1 1 140px">
-    <input id="jMc" placeholder="Entry mcap (e.g. 25k)" style="flex:1 1 140px">
+<section data-v="more">
+  <div class="hd"><h2>Journal</h2></div>
+  <form id="jForm" class="card" style="display:flex;gap:8px;flex-wrap:wrap">
+    <input id="jTok" placeholder="Token" style="flex:1 1 120px" required>
+    <input id="jIn" type="number" step="0.01" min="0" placeholder="SOL in" style="flex:1 1 90px" required>
+    <input id="jOut" type="number" step="0.01" min="0" placeholder="SOL out" style="flex:1 1 90px">
+    <input id="jMc" placeholder="Entry mcap, e.g. 25k" style="flex:1 1 140px">
     <button>Save trade</button>
   </form>
-  <p id="jWarn" class="warn small" hidden></p>
-  <div class="kpis" id="jStats"></div>
-  <div id="jTable" class="tbl"></div>
-</section>
+  <p id="jWarn" class="warn" hidden style="font-size:13px"></p>
+  <div class="stats" id="jStats" style="margin:12px 0"></div>
+  <div class="card tbl" id="jTable"></div>
 
-<section data-v="tools">
-  <h2>Tools &amp; settings</h2>
+  <div class="hd" style="margin-top:24px"><h2>Tools &amp; settings</h2></div>
   <div class="grid">
-    <div class="card"><h3>Internet speed</h3><div class="kpis" id="speedOut"><div class="kpi"><span>Download</span><b>–</b></div><div class="kpi"><span>Ping</span><b>–</b></div></div><button id="speedBtn">Run speed test</button></div>
-    <div class="card"><h3>Insiders on X</h3><ul class="list" id="insList"></ul>
-      <form id="insForm" class="row" style="margin-top:8px"><input id="insHandle" placeholder="@handle" style="flex:1 1 120px"><input id="insName" placeholder="Name" style="flex:1 1 120px"><button class="ghost">Add</button></form></div>
+    <div class="card"><h3>Internet speed</h3><div class="stats" id="speedOut"><div class="stat"><span>Download</span><b class="num">–</b></div><div class="stat"><span>Ping</span><b class="num">–</b></div></div><div style="margin-top:10px"><button id="speedBtn">Run speed test</button></div></div>
+    <div class="card"><h3>Insiders on X</h3><div id="insList"></div>
+      <form id="insForm" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input id="insHandle" placeholder="@handle" style="flex:1 1 110px"><input id="insName" placeholder="Name" style="flex:1 1 110px"><button class="g">Add</button></form></div>
     <div class="card"><h3>Your rules</h3>
       <form id="setForm">
-        <label class="small">Market cap range for scanner and wallet alerts ($)</label>
-        <div class="row"><input id="sMin" type="number" min="0" step="1000" style="flex:1"><span>to</span><input id="sMax" type="number" min="0" step="1000" style="flex:1"></div>
-        <label class="small">Profit targets, market cap ($, comma separated)</label>
+        <label>Market cap range for trenches and wallet alerts ($)</label>
+        <div style="display:flex;gap:8px;align-items:center"><input id="sMin" type="number" min="0" step="1000" style="flex:1"><span class="mute">to</span><input id="sMax" type="number" min="0" step="1000" style="flex:1"></div>
+        <label>Profit targets, market cap (comma separated, e.g. 100k, 500k, 1m)</label>
         <input id="sTargets" style="width:100%">
-        <label class="small">Max SOL per trade (journal warns above this)</label>
+        <label>Max SOL per trade</label>
         <input id="sMaxSol" type="number" min="0" step="0.05" style="width:100%">
-        <label class="small">Solana RPC link (optional, e.g. from Helius)</label>
+        <label>Solana RPC link (optional, e.g. from Helius)</label>
         <input id="sRpc" placeholder="https://api.mainnet-beta.solana.com" style="width:100%">
-        <div class="row" style="margin-top:10px"><button>Save</button></div>
+        <div style="margin-top:12px"><button>Save</button></div>
       </form>
-      <p class="note">Settings, watchlist, wallets and journal are saved in this browser only, so your phone and laptop keep separate copies for now.</p>
+      <p class="note">Saved in this browser only, so phone and laptop keep separate copies for now.</p>
     </div>
   </div>
 </section>
 
 </main>
+</div>
+<div class="bar"><nav class="nav" id="navBar"></nav></div>
 <div id="toast" hidden></div>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 
 <script>
 {
@@ -176,155 +247,207 @@ let S=Object.assign({min:20000,max:30000,targets:[100000,500000,1000000],maxSol:
 let watch=get('watch',[]),wallets=get('wallets',[]),journal=get('journal',[]),alerts=get('alerts',[]),insiders=get('insiders',DEF_INS);
 const lastVisit=get('lastVisit',0);put('lastVisit',Date.now());
 
+/* icons + nav */
+const IC={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',trenches:'<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',token:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',wallets:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',news:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+const NAV=[['home','Home'],['trenches','Trenches'],['token','Token'],['wallets','Wallets'],['news','News'],['more','More']];
+const navHtml=list=>list.map(([k,n])=>`<a href="#${k}" data-k="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>${n}</a>`).join('');
+$('#navSide').innerHTML=navHtml(NAV);$('#navBar').innerHTML=navHtml(NAV.filter(n=>n[0]!=='token'));
+
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3500)}
-function usd(n){if(n==null||isNaN(n))return'–';n=+n;const a=Math.abs(n);if(a>=1e9)return'$'+(n/1e9).toFixed(2)+'B';if(a>=1e6)return'$'+(n/1e6).toFixed(2)+'M';if(a>=1e3)return'$'+(n/1e3).toFixed(1)+'k';if(a>=1)return'$'+n.toFixed(2);if(a===0)return'$0';return'$'+n.toPrecision(3)}
-function pct(n){if(n==null||isNaN(n))return'<span class="mute">–</span>';n=+n;return`<span class="${n>=0?'up':'down'}">${n>=0?'+':''}${n.toFixed(1)}%</span>`}
+function usd(n){if(n==null||isNaN(n))return'–';n=+n;const a=Math.abs(n);if(a>=1e9)return'$'+(n/1e9).toFixed(2)+'B';if(a>=1e6)return'$'+(n/1e6).toFixed(2)+'M';if(a>=1e3)return'$'+(n/1e3).toFixed(1)+'K';if(a>=1)return'$'+n.toFixed(2);if(a===0)return'$0';return'$'+n.toPrecision(3)}
+function pct(n){if(n==null||isNaN(n))return'<span class="dim">–</span>';n=+n;return`<span class="num ${n>=0?'up':'down'}">${n>=0?'+':''}${Math.abs(n)>=1000?Math.round(n):n.toFixed(1)}%</span>`}
 function ago(ms){const m=Math.round(ms/60000);if(m<60)return m+'m';const h=Math.round(m/60);if(h<48)return h+'h';return Math.round(h/24)+'d'}
 function short(a){return a?a.slice(0,4)+'…'+a.slice(-4):''}
 function parseMc(s){if(!s)return null;s=String(s).trim().toLowerCase().replace(/[$,]/g,'');const m=s.match(/^([\d.]+)\s*([kmb]?)$/);if(!m)return null;return +m[1]*({k:1e3,m:1e6,b:1e9}[m[2]]||1)}
 async function j(url,opt={},ms=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{...opt,signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}}
+const HUES=['#2ee59d','#8b7cff','#ffb547','#4cc9f0','#ff7ab6','#c3f73a'];
+function avatar(p,sym){const img=p?.info?.imageUrl;const s=String(sym||'?');const h=HUES[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%HUES.length];
+  return`<div class="av" style="background:${h}">${okUrl(img)?`<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">`:''}${esc(s.slice(0,1).toUpperCase())}</div>`}
+const isAddr=a=>/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
 
-/* ---------- alerts ---------- */
+/* alerts */
 function addAlert(title,body){alerts.unshift({t:Date.now(),title,body});alerts=alerts.slice(0,30);put('alerts',alerts);renderAlerts();toast(title);
   try{if('Notification'in window&&Notification.permission==='granted')new Notification(title,{body})}catch(e){}}
-function renderAlerts(){const b=$('#alertsBox');if(!alerts.length){b.textContent='No alerts yet.';return}
-  b.innerHTML='<ul class="list">'+alerts.slice(0,8).map(a=>`<li><b>${esc(a.title)}</b><br><span class="small mute">${esc(a.body)} · ${ago(Date.now()-a.t)} ago</span></li>`).join('')+'</ul>'}
-$('#notifBtn').onclick=async()=>{if(!('Notification'in window)){toast('This browser has no alerts');return}
-  const p=await Notification.requestPermission();toast(p==='granted'?'Alerts on while this page is open':'Alerts not allowed')};
+function renderAlerts(){const b=$('#alertsBox');b.innerHTML=alerts.length?alerts.slice(0,6).map(a=>`<div class="li"><span class="pill g">!</span><div class="grow"><b>${esc(a.title)}</b><br><small>${esc(a.body)} · ${ago(Date.now()-a.t)} ago</small></div></div>`).join(''):'<div class="empty">No alerts yet. You get one when a watchlist token hits a target or a tracked wallet buys in your range.</div>'}
+$('#notifBtn').onclick=async()=>{if(!('Notification'in window)){toast('This browser has no alerts');return}const p=await Notification.requestPermission();toast(p==='granted'?'Alerts on while the dashboard is open':'Alerts not allowed')};
 
-/* ---------- market sessions ---------- */
-const MKTS=[{n:'Asia',city:'Tokyo',tz:'Asia/Tokyo',o:540,c:900},{n:'Europe',city:'London',tz:'Europe/London',o:480,c:990},{n:'US',city:'New York',tz:'America/New_York',o:570,c:960}];
+/* sessions */
+const MKTS=[{n:'Asia',city:'Tokyo',tz:'Asia/Tokyo',o:540,c:900},{n:'EU',city:'London',tz:'Europe/London',o:480,c:990},{n:'US',city:'New York',tz:'America/New_York',o:570,c:960}];
 const WD={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
 function tzNow(tz){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return{wd:WD[p.weekday],mins:(+p.hour)*60+(+p.minute)}}
 function dur(m){const h=Math.floor(m/60),mm=m%60;return(h?h+'h ':'')+mm+'m'}
-function atLocal(m){return new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
-function sessions(){const now=new Date();$('#clock').textContent=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' your time';
-  let open=[];const html=MKTS.map(m=>{const{wd,mins}=tzNow(m.tz);const weekday=wd>=1&&wd<=5;const on=weekday&&mins>=m.o&&mins<m.c;let txt;
-    if(on){open.push(m.n);const left=m.c-mins;txt=`Open · closes in ${dur(left)} (${atLocal(left)})`}
-    else{let d=0,delta=null;for(;d<8;d++){const w=(wd+d)%7;if(w>=1&&w<=5&&(d>0||mins<m.o)){delta=d*1440+m.o-mins;break}}txt=`Closed · opens in ${dur(delta)} (${atLocal(delta)})`}
-    return`<div class="ses${on?' on':''}"><b>${m.n} · ${m.city}</b><span class="st">${txt}</span></div>`}).join('');
-  $('#sessions').innerHTML=html;
-  $('#sesNote').textContent=open.includes('US')?'US is open: usually the busiest window for Solana meme coins.':open.length?`${open.join(' and ')} open. Meme coin volume usually picks up most when the US opens.`:'All three stock markets are closed. Crypto still trades, but volume is usually thinner.'}
+const atLocal=m=>new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+function sessions(){$('#clock').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});const open=[];
+  const st=MKTS.map(m=>{const{wd,mins}=tzNow(m.tz);const on=wd>=1&&wd<=5&&mins>=m.o&&mins<m.c;let left;
+    if(on){open.push(m.n);left=m.c-mins}else{for(let d=0;d<8;d++){const w=(wd+d)%7;if(w>=1&&w<=5&&(d>0||mins<m.o)){left=d*1440+m.o-mins;break}}}return{...m,on,left}});
+  $('#sesPills').innerHTML=st.map(s=>`<span class="sp${s.on?' on':''}"><b></b>${s.n}<span class="t">${s.on?'closes '+dur(s.left):'opens '+dur(s.left)}</span></span>`).join('');
+  $('#sesGrid').innerHTML=st.map(s=>`<div class="sbox${s.on?' on':''}"><b><span class="sp${s.on?' on':''}" style="padding:0;border:0;background:none"><b></b></span>${s.n==='EU'?'Europe':s.n} · ${s.city}</b><small>${s.on?`Open · closes in ${dur(s.left)} (${atLocal(s.left)})`:`Closed · opens in ${dur(s.left)} (${atLocal(s.left)})`}</small></div>`).join('');
+  $('#sesNote').textContent=open.includes('US')?'· US open, usually the busiest window for memes':open.length?`· ${open.join(' and ')} open`:'· stock markets closed, volume usually thinner'}
 sessions();setInterval(sessions,30000);
 
-/* ---------- navigation ---------- */
-const VIEWS=['recap','lookup','scanner','wallets','news','journal','tools'];
-function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='recap';document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('cur',s.dataset.v===v));
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('cur',a.getAttribute('href')==='#'+v));
-  if(v==='scanner'&&!scan.loaded)scanNow();if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets()}
+/* routing */
+const VIEWS=NAV.map(n=>n[0]);
+function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';
+  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('cur',s.dataset.v===v));
+  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('cur',a.dataset.k===v));
+  if(v==='trenches'&&!scan.loaded)scanNow();if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();scrollTo(0,0)}
 addEventListener('hashchange',route);
 
-/* ---------- DexScreener + RugCheck ---------- */
+/* data */
 async function dsTokens(addrs){const out={};const u=[...new Set(addrs)].filter(Boolean);
   for(let i=0;i<u.length;i+=30){const chunk=u.slice(i,i+30);try{const pairs=await j('https://api.dexscreener.com/tokens/v1/solana/'+chunk.join(','));
     for(const p of(Array.isArray(pairs)?pairs:[])){const a=p.baseToken?.address;if(!a||!chunk.includes(a))continue;if(!out[a]||(p.liquidity?.usd||0)>(out[a].liquidity?.usd||0))out[a]=p}}catch(e){}}
   return out}
 const mcOf=p=>p?.marketCap??p?.fdv??null;
 function botScore(p,rep){let s=0;const notes=[];const h1=p?.txns?.h1||{};const n=(h1.buys||0)+(h1.sells||0);const v=p?.volume?.h1||0;const avg=n?v/n:0;
-  if(n>200&&avg<40){s+=40;notes.push('many tiny trades, a sign of volume bots')}
-  const m5=p?.txns?.m5||{};if((m5.buys||0)+(m5.sells||0)>150){s+=20;notes.push('very fast trading in the last 5 minutes')}
-  const age=p?.pairCreatedAt?(Date.now()-p.pairCreatedAt)/60000:9e9;if(age<30&&n>300){s+=25;notes.push('heavy buying right after launch (snipers)')}
-  if((h1.buys||0)>100&&(h1.buys||0)>4*(h1.sells||1)){s+=15;notes.push('buying is very one-sided')}
-  if(rep&&(rep.graphInsidersDetected>0)){s+=20;notes.push(`${rep.graphInsidersDetected} linked insider wallets`)}
-  const lvl=s>=50?'High':s>=25?'Medium':'Low';return{s:Math.min(s,100),lvl,notes}}
-const lvlPill=l=>`<span class="pill ${l==='High'?'r':l==='Medium'?'y':'g'}">${l}</span>`;
-function linksFor(a){const e=encodeURIComponent(a);return[['GMGN',`https://gmgn.ai/sol/token/${e}`],['DexScreener',`https://dexscreener.com/solana/${e}`],['Pump.fun',`https://pump.fun/coin/${e}`],['Search on X',`https://x.com/search?q=${e}&f=live`],['RugCheck',`https://rugcheck.xyz/tokens/${e}`],['Holders (Solscan)',`https://solscan.io/token/${e}#holders`],['Bubblemaps',`https://app.bubblemaps.io/sol/token/${e}`]]
+  if(n>200&&avg<40){s+=40;notes.push('Many tiny trades, a sign of volume bots')}
+  const m5=p?.txns?.m5||{};if((m5.buys||0)+(m5.sells||0)>150){s+=20;notes.push('Very fast trading in the last 5 minutes')}
+  const age=p?.pairCreatedAt?(Date.now()-p.pairCreatedAt)/60000:9e9;if(age<30&&n>300){s+=25;notes.push('Heavy buying right after launch (snipers)')}
+  if((h1.buys||0)>100&&(h1.buys||0)>4*(h1.sells||1)){s+=15;notes.push('Buying is very one-sided')}
+  if(rep&&rep.graphInsidersDetected>0){s+=20;notes.push(`${rep.graphInsidersDetected} linked insider wallets`)}
+  return{lvl:s>=50?'High':s>=25?'Med':'Low',notes}}
+const botPill=l=>`<span class="pill ${l==='High'?'r':l==='Med'?'y':'g'}">Bots ${l}</span>`;
+function bsBar(h){const b=h?.buys||0,s=h?.sells||0,t=b+s;const w=t?Math.round(b/t*100):50;return`<div class="bsn num"><span class="up">${b}</span><span class="down">${s}</span></div><div class="bs"><i style="width:${w}%"></i></div>`}
+
+const RH='<div class="rh"><span>Token</span><span class="r">Age</span><span class="r">Mcap</span><span class="r">Liq</span><span class="r">Vol 24h</span><span class="r">1h</span><span>Buys / sells 1h</span><span>Bots</span><span></span></div>';
+function tokenRow(p,{ch='h1'}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
+  return`<div class="tr" data-a="${esc(a)}">
+   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)}</b><small>${esc(p.baseToken.name)}</small></div></div>
+   <div class="c-age r num mute">${age}</div>
+   <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
+   <div class="c-liq r num">${usd(p.liquidity?.usd)}</div>
+   <div class="c-vol r num">${usd(p.volume?.h24)}</div>
+   <div class="c-ch r">${pct(p.priceChange?.[ch])}</div>
+   <div class="c-bs">${bsBar(h)}</div>
+   <div class="c-bot">${botPill(b.lvl)}</div>
+   <div class="c-act acts"><a class="btn g" href="https://gmgn.ai/sol/token/${encodeURIComponent(a)}" target="_blank" rel="noopener" data-stop>GMGN</a></div>
+   <div class="meta"><span class="num">${age}</span><span>Liq <b class="num" style="color:var(--ink)">${usd(p.liquidity?.usd)}</b></span>${pct(p.priceChange?.[ch])}<span style="display:flex;gap:6px;align-items:center"><span class="num up">${h.buys||0}</span><div class="bs"><i style="width:${(h.buys||0)+(h.sells||0)?Math.round((h.buys||0)/((h.buys||0)+(h.sells||0))*100):50}%"></i></div><span class="num down">${h.sells||0}</span></span>${botPill(b.lvl)}</div>
+  </div>`}
+document.addEventListener('click',e=>{if(e.target.closest('[data-stop]'))return;const a=e.target.closest('[data-a]');if(a){e.preventDefault();openToken(a.dataset.a)}});
+function openToken(a){$('#gAddr').value=a;location.hash='token';lookup(a)}
+$('#gSearch').onsubmit=e=>{e.preventDefault();const a=$('#gAddr').value.trim();if(!isAddr(a)){toast('Paste a Solana token address');return}openToken(a);$('#gAddr').blur()};
+
+/* tweet embed */
+function tweetIdFrom(url){const m=String(url||'').match(/(?:twitter|x)\.com\/[^/]+\/status(?:es)?\/(\d+)/i);return m?m[1]:null}
+let twReady=null;
+function loadTw(){if(twReady)return twReady;twReady=new Promise(res=>{const s=document.createElement('script');s.src='https://platform.twitter.com/widgets.js';s.async=true;s.onload=()=>res(window.twttr);s.onerror=()=>res(null);document.head.appendChild(s)});return twReady}
+async function renderTweet(box,socials,addr){const tw=(socials||[]).find(s=>/twitter|x/i.test(s.type||'')||/(twitter|x)\.com\//i.test(s.url||''));const id=tw&&tweetIdFrom(tw.url);
+  const search=`<a class="btn g" href="https://x.com/search?q=${encodeURIComponent(addr)}&f=live" target="_blank" rel="noopener">Search CA on X</a>`;
+  if(!tw){box.innerHTML=`<div class="empty">No X link on this token. That's a small red flag for a meme coin.</div>${search}`;return}
+  if(!id){box.innerHTML=`<p style="margin:0 0 10px">This token links to an X account, not a tweet.</p><div style="display:flex;gap:6px;flex-wrap:wrap">${okUrl(tw.url)?`<a class="btn" href="${esc(tw.url)}" target="_blank" rel="noopener">Open X account</a>`:''}${search}</div>`;return}
+  box.innerHTML='<div class="loading">Loading tweet…</div>';const t=await loadTw();
+  if(!t?.widgets){box.innerHTML=`<a class="btn" href="https://x.com/i/status/${id}" target="_blank" rel="noopener">Open linked tweet</a> ${search}`;return}
+  box.innerHTML='';try{const el=await t.widgets.createTweet(id,box,{theme:'dark',dnt:true,conversation:'none'});if(!el)throw 0;box.insertAdjacentHTML('beforeend',`<div style="margin-top:8px">${search}</div>`)}
+  catch(e){box.innerHTML=`<p class="mute">The tweet could not be shown (it may be deleted).</p><a class="btn g" href="https://x.com/i/status/${id}" target="_blank" rel="noopener">Try on X</a> ${search}`}}
+
+/* lookup */
+function linksFor(a){const e=encodeURIComponent(a);return[['GMGN',`https://gmgn.ai/sol/token/${e}`],['DexScreener',`https://dexscreener.com/solana/${e}`],['Pump.fun',`https://pump.fun/coin/${e}`],['X search',`https://x.com/search?q=${e}&f=live`],['RugCheck',`https://rugcheck.xyz/tokens/${e}`],['Solscan',`https://solscan.io/token/${e}#holders`],['Bubblemaps',`https://app.bubblemaps.io/sol/token/${e}`]]
   .map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join('')}
-
-async function lookup(addr){addr=addr.trim();const out=$('#lookOut');if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)){out.innerHTML='<p class="warn">That does not look like a Solana token address.</p>';return}
-  out.innerHTML='<p class="loading">Checking price, DEX paid status, RugCheck and holders…</p>';
-  const e=encodeURIComponent(addr);
+async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerHTML='<div class="card warn">That does not look like a Solana token address.</div>';return}
+  out.innerHTML='<div class="card loading">Checking price, DEX paid, RugCheck, holders and the linked tweet…</div>';const e=encodeURIComponent(addr);
   const [pairs,orders,rep]=await Promise.all([dsTokens([addr]),j('https://api.dexscreener.com/orders/v1/solana/'+e).catch(()=>null),j(`https://api.rugcheck.xyz/v1/tokens/${e}/report`,{},15000).catch(()=>null)]);
-  const p=pairs[addr];const name=p?.baseToken?`${p.baseToken.name} (${p.baseToken.symbol})`:(rep?.tokenMeta?`${rep.tokenMeta.name} (${rep.tokenMeta.symbol})`:short(addr));
+  const p=pairs[addr];const sym=p?.baseToken?.symbol||rep?.tokenMeta?.symbol||short(addr);const name=p?.baseToken?.name||rep?.tokenMeta?.name||'';
   const ordList=Array.isArray(orders)?orders:(orders?.orders||[]);const paid=ordList.filter(o=>o.status==='approved'||o.status==='processing');
-  const paidTxt=orders==null?'<span class="mute">Unknown</span>':paid.length?`<span class="up">Yes</span> <span class="small mute">(${esc(paid.map(o=>o.type).join(', '))}${paid[0]?.paymentTimestamp?', '+ago(Date.now()-paid[0].paymentTimestamp)+' ago':''})</span>`:'<span class="warn">No</span>';
-  const mc=mcOf(p);const bot=botScore(p,rep);const h1=p?.txns?.h1||{};
-  let risk='<p class="mute small">RugCheck did not answer. Use the RugCheck link below.</p>';
-  if(rep){const risks=rep.risks||[];const sc=rep.score_normalised??rep.score;
-    risk=`<p><b>Risk score ${esc(sc)}</b> <span class="small mute">(RugCheck, lower is safer)</span>${rep.rugged?' <span class="pill r">Marked as rugged</span>':''}</p>
-    <ul class="list small">${risks.length?risks.map(r=>`<li><span class="${r.level==='danger'?'down':'warn'}"><b>${esc(r.name)}</b></span>${r.value?' · '+esc(r.value):''}<br><span class="mute">${esc(r.description||'')}</span></li>`).join(''):'<li class="up">No risks flagged</li>'}</ul>
-    <p class="small">Mint authority: ${rep.mintAuthority?'<span class="down">still on (dev can print more)</span>':'<span class="up">off</span>'} · Freeze authority: ${rep.freezeAuthority?'<span class="down">still on (dev can freeze wallets)</span>':'<span class="up">off</span>'}</p>`}
-  const holders=(rep?.topHolders||[]).slice(0,10);
-  const devRisk=(rep?.risks||[]).filter(r=>/creator|dev/i.test(r.name));
-  const dev=rep?.creator?`<p class="small">Dev wallet: <a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a>${rep.creatorBalance!=null?' · still holds '+esc(Number(rep.creatorBalance).toLocaleString())+' tokens':''}</p>${devRisk.length?devRisk.map(r=>`<p class="down small"><b>${esc(r.name)}</b> ${esc(r.description||'')}</p>`).join(''):'<p class="small up">No bad dev history flagged by RugCheck.</p>'}<p class="note">Open the dev wallet on GMGN to see their past launches.</p>`:'<p class="mute small">Dev wallet not found.</p>';
+  const mc=mcOf(p);const bot=botScore(p,rep);const h1=p?.txns?.h1||{};const inW=watch.some(w=>w.addr===addr);
+  const chk=(l,v)=>`<div class="chk"><span class="mute">${l}</span><span>${v}</span></div>`;
+  const risks=rep?.risks||[];const devRisk=risks.filter(r=>/creator|dev/i.test(r.name));
+  const top10=(rep?.topHolders||[]).slice(0,10).reduce((s,h)=>s+(+h.pct||0),0);
   out.innerHTML=`<div class="card">
-   <div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(name)}</h3><button id="addWatch" class="ghost">Add to watchlist</button></div>
-   <div class="addr mute">${esc(addr)}</div>
+   <div class="thead">${avatar(p,sym)}<div style="flex:1;min-width:180px"><h2>${esc(sym)} <span class="mute" style="font-weight:500;font-size:15px">${esc(name)}</span></h2><div class="addr">${esc(addr)}</div></div>
+   <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:700">${usd(mc)}</div><div class="mute" style="font-size:12px">market cap · ${pct(p?.priceChange?.h24)} 24h</div></div>
+   <button class="${inW?'g':''}" id="addWatch">${inW?'On watchlist':'+ Watchlist'}</button></div>
    <div class="links">${linksFor(addr)}</div>
-   ${p?`<div class="kpis">
-     <div class="kpi"><span>Price</span><b>${usd(+p.priceUsd)}</b></div><div class="kpi"><span>Market cap</span><b>${usd(mc)}</b></div>
-     <div class="kpi"><span>Liquidity</span><b>${usd(p.liquidity?.usd)}</b></div><div class="kpi"><span>24h</span><b>${pct(p.priceChange?.h24)}</b></div>
-     <div class="kpi"><span>1h</span><b>${pct(p.priceChange?.h1)}</b></div><div class="kpi"><span>Age</span><b>${p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–'}</b></div>
-     <div class="kpi"><span>Buys / sells (1h)</span><b>${h1.buys??'–'} / ${h1.sells??'–'}</b></div><div class="kpi"><span>Volume 24h</span><b>${usd(p.volume?.h24)}</b></div>
-   </div>`:'<p class="warn">No trading pair found on DexScreener yet (it may still be on the Pump.fun curve).</p>'}
+   ${p?`<div class="stats" style="margin-top:12px">
+     <div class="stat"><span>Price</span><b class="num">${usd(+p.priceUsd)}</b></div><div class="stat"><span>Liquidity</span><b class="num">${usd(p.liquidity?.usd)}</b></div>
+     <div class="stat"><span>Vol 24h</span><b class="num">${usd(p.volume?.h24)}</b></div><div class="stat"><span>Age</span><b class="num">${p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–'}</b></div>
+     <div class="stat"><span>5m / 1h / 6h</span><b style="font-size:13px">${pct(p.priceChange?.m5)} ${pct(p.priceChange?.h1)} ${pct(p.priceChange?.h6)}</b></div>
+     <div class="stat"><span>Buys / sells 1h</span>${bsBar(h1)}</div></div>`:'<p class="warn" style="margin:12px 0 0">No trading pair on DexScreener yet. It may still be on the Pump.fun curve.</p>'}
   </div>
-  <div class="grid" style="margin-top:14px">
-   <div class="card"><h3>DEX paid</h3><p>${paidTxt}</p><p class="note">Paid means the team paid DexScreener for a profile or ads. It shows effort, not safety.</p></div>
-   <div class="card"><h3>Bot activity ${lvlPill(bot.lvl)}</h3>${bot.notes.length?'<ul class="list small">'+bot.notes.map(n=>`<li>${esc(n)}</li>`).join('')+'</ul>':'<p class="small">No strong bot patterns in the last hour.</p>'}<p class="note">A rough guide from trade counts and sizes, not proof.</p></div>
-   <div class="card"><h3>Safety (RugCheck)</h3>${risk}</div>
-   <div class="card"><h3>Dev check</h3>${dev}</div>
-   <div class="card"><h3>Top holders</h3>${holders.length?`<div class="tbl"><table><thead><tr><th>Wallet</th><th class="n">Share</th><th></th></tr></thead><tbody>${holders.map(h=>`<tr><td><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(h.owner||h.address)}" target="_blank" rel="noopener">${esc(short(h.owner||h.address))}</a></td><td class="n">${(+h.pct).toFixed(2)}%</td><td>${h.insider?'<span class="pill r">Insider</span>':''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute small">Not available. Use the Holders link.</p>'}</div>
+  <div class="cols">
+   <div style="display:grid;gap:12px;align-content:start">
+    <div class="card"><h3>Linked tweet</h3><div class="tweet" id="tweetBox"></div></div>
+    <div class="card"><h3>Top holders ${top10?`<span class="pill ${top10>35?'r':top10>20?'y':'g'}">Top 10 hold ${top10.toFixed(1)}%</span>`:''}</h3>${(rep?.topHolders||[]).length?`<div class="tbl"><table><thead><tr><th>Wallet</th><th style="text-align:right">Share</th><th></th></tr></thead><tbody>${rep.topHolders.slice(0,10).map(h=>`<tr><td><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(h.owner||h.address)}" target="_blank" rel="noopener">${esc(short(h.owner||h.address))}</a></td><td class="num" style="text-align:right">${(+h.pct).toFixed(2)}%</td><td>${h.insider?'<span class="pill r">Insider</span>':''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Not available. Use the Solscan link.</div>'}</div>
+   </div>
+   <div style="display:grid;gap:12px;align-content:start">
+    <div class="card"><h3>Safety checks</h3>
+     ${chk('DEX paid',orders==null?'<span class="dim">Unknown</span>':paid.length?`<span class="pill g">Paid${paid[0]?.paymentTimestamp?' · '+ago(Date.now()-paid[0].paymentTimestamp)+' ago':''}</span>`:'<span class="pill y">Not paid</span>')}
+     ${chk('RugCheck score',rep?`<span class="pill ${(rep.score_normalised??0)>50?'r':(rep.score_normalised??0)>20?'y':'g'}">${esc(rep.score_normalised??rep.score)} / 100</span>`:'<span class="dim">No answer</span>')}
+     ${chk('Mint authority',rep?(rep.mintAuthority?'<span class="pill r">On: dev can print more</span>':'<span class="pill g">Off</span>'):'<span class="dim">–</span>')}
+     ${chk('Freeze authority',rep?(rep.freezeAuthority?'<span class="pill r">On: dev can freeze wallets</span>':'<span class="pill g">Off</span>'):'<span class="dim">–</span>')}
+     ${chk('Bot activity',botPill(bot.lvl))}
+     ${chk('Rugged',rep?.rugged?'<span class="pill r">Yes</span>':'<span class="pill g">No</span>')}
+     ${bot.notes.length?`<div class="note">${bot.notes.map(esc).join(' · ')}</div>`:''}
+     ${risks.length?`<div style="margin-top:10px">${risks.map(r=>`<div class="li" style="align-items:flex-start"><span class="pill ${r.level==='danger'?'r':'y'}">${r.level==='danger'?'Danger':'Warn'}</span><div class="grow"><b style="font-size:13px">${esc(r.name)}</b>${r.value?` <span class="mute">· ${esc(r.value)}</span>`:''}<br><small>${esc(r.description||'')}</small></div></div>`).join('')}</div>`:''}
+     <div class="note">DEX paid means the team paid for a DexScreener profile. That's marketing, not safety.</div></div>
+    <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}<div class="note">Open the dev wallet on GMGN to see past launches.</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
+   </div>
   </div>`;
-  $('#addWatch').onclick=()=>{if(watch.some(w=>w.addr===addr)){toast('Already on your watchlist');return}watch.push({addr,label:p?.baseToken?.symbol||short(addr),hit:[]});put('watch',watch);toast('Added to watchlist');refreshWatch()}}
-$('#lookForm').onsubmit=e=>{e.preventDefault();const a=$('#lookAddr').value;location.hash='lookup';lookup(a)};
+  renderTweet($('#tweetBox'),p?.info?.socials,addr);
+  $('#addWatch').onclick=()=>{if(watch.some(w=>w.addr===addr)){toast('Already on your watchlist');return}watch.push({addr,label:sym,hit:[]});put('watch',watch);toast('Added to watchlist');$('#addWatch').textContent='On watchlist';$('#addWatch').className='g';refreshWatch()}}
 
-/* ---------- recap ---------- */
+/* home */
 async function majors(){try{const d=await j('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd&include_24hr_change=true');
-  $('#majors').innerHTML=[['bitcoin','Bitcoin'],['ethereum','Ethereum'],['solana','Solana']].map(([k,n])=>`<div class="kpi"><span>${n}</span><b>${usd(d[k]?.usd)}</b> ${pct(d[k]?.usd_24h_change)}</div>`).join('')}catch(e){$('#majors').innerHTML='<p class="mute small">Prices unavailable right now.</p>'}}
-async function trending(){try{const d=await j('https://api.coingecko.com/api/v3/search/trending');const c=(d.coins||[]).slice(0,8);
-  $('#trending').innerHTML='<ul class="list">'+c.map(x=>{const i=x.item||{};return`<li><b>${esc(i.name)}</b> <span class="mute">${esc(i.symbol)}</span> ${pct(i.data?.price_change_percentage_24h?.usd)}<br><span class="small mute">Rank ${esc(i.market_cap_rank??'–')} · ${esc(i.data?.market_cap||'')}</span></li>`}).join('')+'</ul>'}catch(e){$('#trending').innerHTML='<p class="mute small">CoinGecko unavailable right now.</p>'}}
+  $('#majors').innerHTML=[['bitcoin','BTC'],['ethereum','ETH'],['solana','SOL']].map(([k,n])=>`<div class="stat"><span>${n}</span><b class="num">${usd(d[k]?.usd)}</b> ${pct(d[k]?.usd_24h_change)}</div>`).join('')}catch(e){$('#majors').innerHTML=''}}
+async function trending(){try{const d=await j('https://api.coingecko.com/api/v3/search/trending');const c=(d.coins||[]).slice(0,7);
+  $('#trending').innerHTML=c.map((x,i)=>{const it=x.item||{};const img=okUrl(it.thumb)?`<img src="${esc(it.thumb)}" alt="" loading="lazy">`:'';return`<div class="li"><span class="dim num" style="width:16px">${i+1}</span><div class="av" style="width:28px;height:28px;border-radius:8px">${img}</div><div class="grow"><b>${esc(it.symbol)}</b> <small>${esc(it.name)}</small></div>${pct(it.data?.price_change_percentage_24h?.usd)}</div>`}).join('')}catch(e){$('#trending').innerHTML='<div class="empty">CoinGecko unavailable right now.</div>'}}
+let homePairs=[];
 async function runners(){try{const [top,latest,prof]=await Promise.all([j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[])]);
-  const addrs=[...top,...latest,...prof].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);const m=await dsTokens(addrs.slice(0,90));const arr=Object.values(m);if(!arr.length)throw new Error('empty');
-  const run=arr.filter(p=>(p.liquidity?.usd||0)>5000).sort((a,b)=>(b.priceChange?.h24||0)-(a.priceChange?.h24||0)).slice(0,8);
-  $('#runners').innerHTML=run.length?'<ul class="list">'+run.map(p=>`<li><a href="#lookup" data-a="${esc(p.baseToken.address)}"><b>${esc(p.baseToken.symbol)}</b></a> ${pct(p.priceChange?.h24)} <span class="small mute">· mcap ${usd(mcOf(p))} · liq ${usd(p.liquidity?.usd)}</span></li>`).join('')+'</ul>':'<p class="mute small">Nothing to show.</p>';
-  const bad=arr.filter(p=>(p.priceChange?.h24??0)<=-70||((p.liquidity?.usd??1)<1500&&(p.volume?.h24||0)>20000)).slice(0,8);
-  $('#rugs').innerHTML=bad.length?'<ul class="list">'+bad.map(p=>`<li><a href="#lookup" data-a="${esc(p.baseToken.address)}"><b>${esc(p.baseToken.symbol)}</b></a> ${pct(p.priceChange?.h24)} <span class="small mute">· liq ${usd(p.liquidity?.usd)}</span></li>`).join('')+'</ul><p class="note">Promoted tokens that fell 70%+ in 24h or had their liquidity pulled.</p>':'<p class="small up">No big collapses among promoted tokens right now.</p>'}
-  catch(e){$('#runners').innerHTML=$('#rugs').innerHTML='<p class="mute small">DexScreener unavailable right now.</p>'}}
-document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a){e.preventDefault();$('#lookAddr').value=a.dataset.a;location.hash='lookup';lookup(a.dataset.a)}});
-async function refreshWatch(){const b=$('#watchBox');if(!watch.length){b.innerHTML='<p class="mute small">Empty. Check a token and press Add to watchlist.</p>';return}
+  const addrs=[...top,...latest,...prof].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);const m=await dsTokens(addrs.slice(0,90));homePairs=Object.values(m);if(!homePairs.length)throw 0;
+  const run=homePairs.filter(p=>(p.liquidity?.usd||0)>5000).sort((a,b)=>(b.priceChange?.h24||0)-(a.priceChange?.h24||0)).slice(0,6);
+  $('#runners').innerHTML=run.length?RH.replace('>1h<','>24h<')+run.map(p=>tokenRow(p,{ch:'h24'})).join(''):'<div class="empty">Nothing to show.</div>';
+  const bad=homePairs.filter(p=>(p.priceChange?.h24??0)<=-70||((p.liquidity?.usd??1)<1500&&(p.volume?.h24||0)>20000)).slice(0,6);
+  $('#rugs').innerHTML=bad.length?bad.map(p=>`<div class="li" data-a="${esc(p.baseToken.address)}" style="cursor:pointer">${avatar(p,p.baseToken.symbol)}<div class="grow"><b>${esc(p.baseToken.symbol)}</b><br><small>liq ${usd(p.liquidity?.usd)}</small></div>${pct(p.priceChange?.h24)}</div>`).join('')+'<div class="note">Promoted tokens that fell 70%+ in 24h or had liquidity pulled.</div>':'<div class="empty up">No big collapses among promoted tokens right now.</div>'}
+  catch(e){$('#runners').innerHTML=$('#rugs').innerHTML='<div class="empty">DexScreener unavailable right now.</div>'}}
+async function refreshWatch(){const b=$('#watchBox');if(!watch.length){b.innerHTML='<div class="empty">Empty. Open a token and tap + Watchlist.</div>';return}
   const m=await dsTokens(watch.map(w=>w.addr));
-  b.innerHTML='<div class="tbl"><table class="stack"><thead><tr><th>Token</th><th class="n">Mcap</th><th class="n">24h</th><th>Next target</th><th></th></tr></thead><tbody>'+watch.map((w,i)=>{const p=m[w.addr];const mc=mcOf(p);
+  b.innerHTML=watch.map((w,i)=>{const p=m[w.addr];const mc=mcOf(p);
     for(const t of S.targets){if(mc&&mc>=t&&!w.hit.includes(t)){w.hit.push(t);addAlert(`${w.label} hit ${usd(t)} market cap`,`Now ${usd(mc)}. Time to think about taking profit.`)}}
-    const next=S.targets.find(t=>!w.hit.includes(t));
-    return`<tr><td><a href="#lookup" data-a="${esc(w.addr)}"><b>${esc(w.label)}</b></a></td><td class="n">${usd(mc)}</td><td class="n">${pct(p?.priceChange?.h24)}</td><td>${next?usd(next):'All hit'}</td><td><button class="ghost x" data-rm="${i}" aria-label="Remove ${esc(w.label)}">✕</button></td></tr>`}).join('')+'</tbody></table></div>';
+    const next=S.targets.find(t=>!w.hit.includes(t));const prog=next&&mc?Math.min(100,Math.round(mc/next*100)):100;
+    return`<div class="li"><div data-a="${esc(w.addr)}" style="display:flex;gap:10px;align-items:center;flex:1;cursor:pointer">${avatar(p,w.label)}<div class="grow"><b>${esc(w.label)}</b> ${pct(p?.priceChange?.h24)}<br><small>${usd(mc)} → ${next?usd(next):'all targets hit'}</small><div class="bs" style="background:var(--hover)"><i style="width:${prog}%"></i></div></div></div><button class="x" data-rm="${i}" aria-label="Remove ${esc(w.label)}">✕</button></div>`}).join('');
   put('watch',watch);
   b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{watch.splice(+x.dataset.rm,1);put('watch',watch);refreshWatch()})}
-function recapTitle(){const since=lastVisit?Date.now()-lastVisit:null;$('#recapTitle').textContent=since&&since>60000?`Recap: since your last visit ${ago(since)} ago`:'Recap: the last 24 hours'}
+function recapTitle(){const since=lastVisit?Date.now()-lastVisit:0;$('#recapTitle').textContent=since>60000?`Since your last visit · ${ago(since)} ago`:'Last 24 hours'}
 
-/* ---------- news ---------- */
+/* news */
 const FEEDS=['https://cointelegraph.com/rss','https://www.coindesk.com/arc/outboundfeeds/rss/','https://decrypt.co/feed','https://bitcoinist.com/feed/'];
 const REG={All:null,'Asia & Gulf':/china|hong kong|japan|korea|singapore|asia|india|tokyo|seoul|thai|vietnam|indonesia|philippin|uae|dubai|abu dhabi|bahrain|saudi|gulf|qatar|kuwait|middle east|binance|okx|bybit/i,Europe:/europe|\beu\b|ecb|\buk\b|britain|london|mica|germany|france|swiss|switzerland|euro\b|spain|italy|netherlands/i,US:/\bus\b|u\.s\.|america|\bfed\b|federal reserve|\bsec\b|cftc|trump|congress|senate|\betf|nasdaq|wall street|treasury|powell|coinbase/i,'Solana & memes':/solana|\bsol\b|pump\.fun|memecoin|meme coin|bonk|jupiter|raydium|popcat|wif\b/i};
 let news=[],newsLoaded=false,newsTab='All';
 async function loadNews(){newsLoaded=true;const res=await Promise.all(FEEDS.map(f=>j('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(f)).catch(()=>null)));
   const seen=new Set();news=[];for(const r of res){for(const it of(r?.items||[])){if(!it.link||seen.has(it.title))continue;seen.add(it.title);news.push({title:it.title,link:it.link,src:r.feed?.title||'',t:Date.parse((it.pubDate||'').replace(' ','T')+'Z')||0,desc:(it.description||'').replace(/<[^>]*>/g,' ').slice(0,400)})}}
   news.sort((a,b)=>b.t-a.t);renderNews();recapNews()}
-function tagged(it,k){return!REG[k]||REG[k].test(it.title+' '+it.desc)}
-function newsItems(list){return list.length?'<ul class="list">'+list.map(it=>`<li><a href="${okUrl(it.link)?esc(it.link):'#'}" target="_blank" rel="noopener"><b>${esc(it.title)}</b></a><br><span class="small mute">${esc(it.src)}${it.t?' · '+ago(Date.now()-it.t)+' ago':''}</span></li>`).join('')+'</ul>':'<p class="mute small">No headlines here right now.</p>'}
-function renderNews(){$('#newsTabs').innerHTML=Object.keys(REG).map(k=>`<button class="${k===newsTab?'cur':''}" data-nt="${esc(k)}">${esc(k)}</button>`).join('');
+const tagged=(it,k)=>!REG[k]||REG[k].test(it.title+' '+it.desc);
+const newsItems=list=>list.length?list.map(it=>`<a class="li" href="${okUrl(it.link)?esc(it.link):'#'}" target="_blank" rel="noopener"><div class="grow"><b style="font-weight:600">${esc(it.title)}</b><br><small>${esc(it.src)}${it.t?' · '+ago(Date.now()-it.t)+' ago':''}</small></div></a>`).join(''):'<div class="empty">No headlines here right now.</div>';
+function renderNews(){$('#newsTabs').innerHTML=Object.keys(REG).map(k=>`<button class="chip${k===newsTab?' cur':''}" data-nt="${esc(k)}">${esc(k)}</button>`).join('');
   $('#newsTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{newsTab=b.dataset.nt;renderNews()});
-  $('#newsOut').innerHTML=news.length?newsItems(news.filter(it=>tagged(it,newsTab)).slice(0,30)):'<p class="mute small">News feeds unavailable right now.</p>'}
-function recapNews(){const from=Math.max(lastVisit||0,Date.now()-86400000*3);const l=news.filter(n=>n.t>(lastVisit?from:Date.now()-86400000)).slice(0,8);$('#recapNews').innerHTML=newsItems(l.length?l:news.slice(0,6))}
+  $('#newsOut').innerHTML=news.length?newsItems(news.filter(it=>tagged(it,newsTab)).slice(0,30)):'<div class="empty">News feeds unavailable right now.</div>'}
+function recapNews(){const from=lastVisit?Math.max(lastVisit,Date.now()-3*864e5):Date.now()-864e5;const l=news.filter(n=>n.t>from).slice(0,6);$('#recapNews').innerHTML=newsItems(l.length?l:news.slice(0,6))}
 
-/* ---------- scanner ---------- */
-const scan={loaded:false,busy:false};
-async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;$('#scanRange').textContent=`Showing new Solana tokens between ${usd(S.min)} and ${usd(S.max)} market cap. Change the range in Tools & settings.`;
-  try{const [prof,latest]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[])]);
-   const addrs=[...prof,...latest].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);const m=await dsTokens(addrs.slice(0,90));
-   const rows=Object.values(m).filter(p=>{const mc=mcOf(p);return mc!=null&&mc>=S.min&&mc<=S.max}).sort((a,b)=>(b.pairCreatedAt||0)-(a.pairCreatedAt||0));
-   $('#scanOut').innerHTML=rows.length?'<div class="tbl"><table class="stack"><thead><tr><th>Token</th><th class="n">Mcap</th><th class="n">Liquidity</th><th class="n">Age</th><th class="n">Buys/sells 1h</th><th>Bots</th><th></th></tr></thead><tbody>'+rows.map(p=>{const b=botScore(p);const h=p.txns?.h1||{};
-     return`<tr><td><b>${esc(p.baseToken.symbol)}</b><br><span class="small mute">${esc(p.baseToken.name)}</span></td><td class="n">${usd(mcOf(p))}</td><td class="n">${usd(p.liquidity?.usd)}</td><td class="n">${p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–'}</td><td class="n">${h.buys??0} / ${h.sells??0}</td><td>${lvlPill(b.lvl)}</td><td><div class="row"><button data-a="${esc(p.baseToken.address)}">Check</button><a class="btn ghost" href="https://gmgn.ai/sol/token/${encodeURIComponent(p.baseToken.address)}" target="_blank" rel="noopener">GMGN</a></div></td></tr>`}).join('')+'</tbody></table></div>':`<p class="mute">No fresh DEX-paid tokens in your range right now (${Object.keys(m).length} checked). It refreshes every minute while this tab is open.</p>`;
+/* trenches */
+const scan={loaded:false,busy:false,rows:[],sort:'new'};
+const RANGES=[['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
+const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['ch','1h change'],['buys','Most buys']];
+function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button class="chip${S.min===a&&S.max===b?' cur':''}" data-r="${a},${b}">${n}</button>`).join('')+(RANGES.some(r=>r[1]===S.min&&r[2]===S.max)?'':`<button class="chip cur">${usd(S.min)}–${usd(S.max)}</button>`);
+  $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('');
+  $('#rangeChips').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.r.split(',').map(Number);S.min=a;S.max=c;put('settings',S);fillSettings();renderChips();renderScan()});
+  $('#sortChips').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{scan.sort=b.dataset.s;renderChips();renderScan()})}
+function renderScan(){const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
+  const rows=scan.rows.filter(p=>{const mc=mcOf(p);return mc!=null&&mc>=S.min&&mc<=S.max}).sort((a,b)=>f(b)-f(a));
+  $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p)).join(''):`<div class="empty">No fresh DEX-paid tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
+async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
+  try{const [prof,latest,top]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[])]);
+   const addrs=[...prof,...latest,...top].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);const m=await dsTokens(addrs.slice(0,120));scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderScan();
    $('#scanTime').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
-  catch(e){$('#scanOut').innerHTML='<p class="mute">DexScreener unavailable right now.</p>'}finally{scan.busy=false}}
+  catch(e){$('#scanOut').innerHTML='<div class="empty">DexScreener unavailable right now.</div>'}finally{scan.busy=false}}
 $('#scanBtn').onclick=scanNow;
 
-/* ---------- wallets ---------- */
+/* wallets */
 const SKIP=new Set(['So11111111111111111111111111111111111111112','EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']);
 let walAct=get('walAct',[]);
-async function rpc(method,params){const url=S.rpc||'https://api.mainnet-beta.solana.com';const r=await j(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})},15000);if(r.error)throw new Error(r.error.message);return r.result}
-function renderWallets(){$('#walList').innerHTML=wallets.length?'<ul class="list">'+wallets.map((w,i)=>`<li class="row" style="justify-content:space-between"><span><b>${esc(w.name||'Wallet')}</b> <span class="addr mute">${esc(short(w.addr))}</span></span><span class="row"><a class="btn ghost" href="https://gmgn.ai/sol/address/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">GMGN</a><a class="btn ghost" href="https://solscan.io/account/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">Solscan</a><button class="ghost" data-wrm="${i}">Remove</button></span></li>`).join('')+'</ul>':'';
+async function rpc(method,params){const r=await j(S.rpc||'https://api.mainnet-beta.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})},15000);if(r.error)throw new Error(r.error.message);return r.result}
+function renderWallets(){$('#walList').innerHTML=wallets.length?wallets.map((w,i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc((w.name||'W').slice(0,1).toUpperCase())}</div><div class="grow"><b>${esc(w.name||'Wallet')}</b><br><small class="addr">${esc(short(w.addr))}</small></div><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">GMGN</a><button class="x" data-wrm="${i}" aria-label="Stop tracking">✕</button></div>`).join(''):'<div class="empty">No wallets yet.</div>';
   document.querySelectorAll('[data-wrm]').forEach(b=>b.onclick=()=>{wallets.splice(+b.dataset.wrm,1);put('wallets',wallets);renderWallets()});
-  $('#walActivity').innerHTML=walAct.length?'<div class="tbl"><table class="stack"><thead><tr><th>When</th><th>Wallet</th><th>Bought</th><th class="n">Mcap</th><th></th></tr></thead><tbody>'+walAct.slice(0,40).map(a=>`<tr><td>${ago(Date.now()-a.t)} ago</td><td>${esc(a.w)}</td><td><a href="#lookup" data-a="${esc(a.mint)}"><b>${esc(a.sym||short(a.mint))}</b></a></td><td class="n">${usd(a.mc)}</td><td>${a.inRange?'<span class="pill g">In your range</span>':''}</td></tr>`).join('')+'</tbody></table></div>':(wallets.length?'<p class="mute small">No buys seen yet. Checks run every 2 minutes while the page is open.</p>':'<p class="mute small">Add a wallet to start.</p>')}
-$('#walForm').onsubmit=e=>{e.preventDefault();const a=$('#walAddr').value.trim();if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)){toast('Not a Solana wallet address');return}
+  $('#walActivity').innerHTML=walAct.length?walAct.slice(0,30).map(a=>`<div class="li" data-a="${esc(a.mint)}" style="cursor:pointer"><span class="pill g">Buy</span><div class="grow"><b>${esc(a.sym||short(a.mint))}</b> <small>by ${esc(a.w)} · ${ago(Date.now()-a.t)} ago</small></div><span class="num">${usd(a.mc)}</span>${a.inRange?'<span class="pill y">In range</span>':''}</div>`).join(''):`<div class="empty">${wallets.length?'No buys seen yet. Checks run every 2 minutes while the dashboard is open.':'Add a wallet to start.'}</div>`}
+$('#walForm').onsubmit=e=>{e.preventDefault();const a=$('#walAddr').value.trim();if(!isAddr(a)){toast('Not a Solana wallet address');return}
   if(wallets.some(w=>w.addr===a)){toast('Already tracked');return}wallets.push({addr:a,name:$('#walName').value.trim(),seen:[]});put('wallets',wallets);$('#walAddr').value=$('#walName').value='';renderWallets();checkWallets()};
 let walBusy=false;
 async function checkWallets(){if(walBusy||!wallets.length)return;walBusy=true;try{
@@ -332,40 +455,40 @@ async function checkWallets(){if(walBusy||!wallets.length)return;walBusy=true;tr
     const fresh=sigs.filter(s=>!s.err&&!w.seen.includes(s.signature));const first=!w.seen.length;w.seen=[...sigs.map(s=>s.signature),...w.seen].slice(0,60);
     for(const s of fresh.slice(0,6)){let tx;try{tx=await rpc('getTransaction',[s.signature,{encoding:'jsonParsed',maxSupportedTransactionVersion:0}])}catch(e){continue}
       const pre=tx?.meta?.preTokenBalances||[],post=tx?.meta?.postTokenBalances||[];
-      for(const b of post){if(b.owner!==w.addr||SKIP.has(b.mint))continue;const before=pre.find(x=>x.accountIndex===b.accountIndex)?.uiTokenAmount?.uiAmount||0;const after=b.uiTokenAmount?.uiAmount||0;
-        if(after>before)walAct.unshift({t:(s.blockTime||Date.now()/1000)*1000,w:w.name||short(w.addr),mint:b.mint,first})}}}
+      for(const b of post){if(b.owner!==w.addr||SKIP.has(b.mint))continue;const before=pre.find(x=>x.accountIndex===b.accountIndex)?.uiTokenAmount?.uiAmount||0;
+        if((b.uiTokenAmount?.uiAmount||0)>before)walAct.unshift({t:(s.blockTime||Date.now()/1000)*1000,w:w.name||short(w.addr),mint:b.mint,first})}}}
   const need=walAct.filter(a=>a.mc===undefined);if(need.length){const m=await dsTokens(need.map(a=>a.mint));
     for(const a of need){const p=m[a.mint];a.mc=mcOf(p);a.sym=p?.baseToken?.symbol;a.inRange=a.mc!=null&&a.mc>=S.min&&a.mc<=S.max;if(a.inRange&&!a.first)addAlert(`${a.w} bought ${a.sym||short(a.mint)}`,`Market cap ${usd(a.mc)}, inside your range.`);delete a.first}}
   walAct=walAct.slice(0,80);put('walAct',walAct);put('wallets',wallets)}finally{walBusy=false;renderWallets()}}
 
-/* ---------- journal ---------- */
+/* journal */
 function renderJournal(){const done=journal.filter(t=>t.out!=null&&t.out!=='');const pnl=done.reduce((s,t)=>s+(+t.out-+t.in),0);const wins=done.filter(t=>+t.out>+t.in).length;
-  $('#jStats').innerHTML=`<div class="kpi"><span>Trades</span><b>${journal.length}</b></div><div class="kpi"><span>Closed P&amp;L</span><b class="${pnl>=0?'up':'down'}">${pnl>=0?'+':''}${pnl.toFixed(2)} SOL</b></div><div class="kpi"><span>Win rate</span><b>${done.length?Math.round(wins/done.length*100)+'%':'–'}</b></div><div class="kpi"><span>Average size</span><b>${journal.length?(journal.reduce((s,t)=>s+ +t.in,0)/journal.length).toFixed(2)+' SOL':'–'}</b></div>`;
-  $('#jTable').innerHTML=journal.length?'<table class="stack"><thead><tr><th>Date</th><th>Token</th><th class="n">In</th><th class="n">Out</th><th class="n">P&amp;L</th><th>Entry mcap</th><th></th></tr></thead><tbody>'+journal.map((t,i)=>{const has=t.out!=null&&t.out!=='';const p=has?(+t.out-+t.in):null;
-    return`<tr><td>${new Date(t.t).toLocaleDateString()}</td><td><b>${esc(t.tok)}</b></td><td class="n">${(+t.in).toFixed(2)}</td><td class="n">${has?(+t.out).toFixed(2):'<button class="ghost" data-sell="'+i+'">Add sell</button>'}</td><td class="n">${p==null?'–':`<span class="${p>=0?'up':'down'}">${p>=0?'+':''}${p.toFixed(2)}</span>`}</td><td>${t.mc?usd(t.mc):'–'}</td><td><button class="ghost" data-jrm="${i}">Delete</button></td></tr>`}).join('')+'</tbody></table>':'<p class="mute small">No trades logged yet.</p>';
-  document.querySelectorAll('[data-jrm]').forEach(b=>b.onclick=()=>{if(b.dataset.c){journal.splice(+b.dataset.jrm,1);put('journal',journal);renderJournal()}else{b.dataset.c=1;b.textContent='Tap again to delete'}});
-  document.querySelectorAll('[data-sell]').forEach(b=>b.onclick=()=>{const td=b.parentElement;td.innerHTML=`<form class="row" style="justify-content:flex-end"><input type="number" step="0.01" min="0" style="width:90px" placeholder="SOL"><button>OK</button></form>`;td.querySelector('form').onsubmit=e=>{e.preventDefault();const v=td.querySelector('input').value;if(v!==''){journal[+b.dataset.sell].out=+v;put('journal',journal);renderJournal()}}})}
-$('#jIn').oninput=()=>{const v=+$('#jIn').value;const w=$('#jWarn');w.hidden=!(v>S.maxSol);w.textContent=`That is above your ${S.maxSol} SOL limit per trade.`};
+  $('#jStats').innerHTML=`<div class="stat"><span>Trades</span><b class="num">${journal.length}</b></div><div class="stat"><span>Closed P&amp;L</span><b class="num ${pnl>=0?'up':'down'}">${pnl>=0?'+':''}${pnl.toFixed(2)} SOL</b></div><div class="stat"><span>Win rate</span><b class="num">${done.length?Math.round(wins/done.length*100)+'%':'–'}</b></div><div class="stat"><span>Avg size</span><b class="num">${journal.length?(journal.reduce((s,t)=>s+ +t.in,0)/journal.length).toFixed(2)+' SOL':'–'}</b></div>`;
+  $('#jTable').innerHTML=journal.length?'<table><thead><tr><th>Date</th><th>Token</th><th>In</th><th>Out</th><th>P&amp;L</th><th>Entry mcap</th><th></th></tr></thead><tbody>'+journal.map((t,i)=>{const has=t.out!=null&&t.out!=='';const p=has?(+t.out-+t.in):null;
+    return`<tr><td class="mute">${new Date(t.t).toLocaleDateString()}</td><td><b>${esc(t.tok)}</b></td><td class="num">${(+t.in).toFixed(2)}</td><td class="num">${has?(+t.out).toFixed(2):'<button class="x" data-sell="'+i+'">Add sell</button>'}</td><td class="num">${p==null?'–':`<span class="${p>=0?'up':'down'}">${p>=0?'+':''}${p.toFixed(2)}</span>`}</td><td class="num">${t.mc?usd(t.mc):'–'}</td><td><button class="x" data-jrm="${i}">Delete</button></td></tr>`}).join('')+'</tbody></table>':'<div class="empty">No trades logged yet.</div>';
+  document.querySelectorAll('[data-jrm]').forEach(b=>b.onclick=()=>{if(b.dataset.c){journal.splice(+b.dataset.jrm,1);put('journal',journal);renderJournal()}else{b.dataset.c=1;b.textContent='Tap again'}});
+  document.querySelectorAll('[data-sell]').forEach(b=>b.onclick=()=>{const td=b.parentElement;td.innerHTML='<form style="display:flex;gap:4px"><input type="number" step="0.01" min="0" style="width:80px;height:32px" placeholder="SOL"><button style="height:32px">OK</button></form>';td.querySelector('form').onsubmit=e=>{e.preventDefault();const v=td.querySelector('input').value;if(v!==''){journal[+b.dataset.sell].out=+v;put('journal',journal);renderJournal()}}})}
+$('#jIn').oninput=()=>{const v=+$('#jIn').value;const w=$('#jWarn');w.hidden=!(v>S.maxSol);w.textContent=`Careful: that's above your ${S.maxSol} SOL limit per trade.`};
 $('#jForm').onsubmit=e=>{e.preventDefault();journal.unshift({t:Date.now(),tok:$('#jTok').value.trim(),in:+$('#jIn').value,out:$('#jOut').value===''?null:+$('#jOut').value,mc:parseMc($('#jMc').value)});put('journal',journal);e.target.reset();$('#jWarn').hidden=true;renderJournal();toast('Trade saved')};
 
-/* ---------- tools ---------- */
-function renderIns(){$('#insList').innerHTML=insiders.map(([h,n],i)=>`<li class="row" style="justify-content:space-between"><a href="https://x.com/${encodeURIComponent(h)}" target="_blank" rel="noopener"><b>${esc(n)}</b> <span class="mute">@${esc(h)}</span></a><button class="ghost" data-irm="${i}">Remove</button></li>`).join('');
+/* tools */
+function renderIns(){$('#insList').innerHTML=insiders.map(([h,n],i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc(n.slice(0,1).toUpperCase())}</div><a class="grow" href="https://x.com/${encodeURIComponent(h)}" target="_blank" rel="noopener"><b>${esc(n)}</b><br><small>@${esc(h)}</small></a><button class="x" data-irm="${i}" aria-label="Remove">✕</button></div>`).join('');
   document.querySelectorAll('[data-irm]').forEach(b=>b.onclick=()=>{insiders.splice(+b.dataset.irm,1);put('insiders',insiders);renderIns()})}
 $('#insForm').onsubmit=e=>{e.preventDefault();const h=$('#insHandle').value.trim().replace(/^@/,'');if(!/^\w{1,15}$/.test(h)){toast('Enter a valid X handle');return}insiders.push([h,$('#insName').value.trim()||h]);put('insiders',insiders);e.target.reset();renderIns()};
-function fillSettings(){$('#sMin').value=S.min;$('#sMax').value=S.max;$('#sTargets').value=S.targets.join(', ');$('#sMaxSol').value=S.maxSol;$('#sRpc').value=S.rpc}
+function fillSettings(){$('#sMin').value=S.min;$('#sMax').value=S.max;$('#sTargets').value=S.targets.map(t=>t>=1e6?t/1e6+'m':t/1e3+'k').join(', ');$('#sMaxSol').value=S.maxSol;$('#sRpc').value=S.rpc}
 $('#setForm').onsubmit=e=>{e.preventDefault();const r=$('#sRpc').value.trim();if(r&&!okUrl(r)){toast('RPC link must start with https://');return}
-  S={min:+$('#sMin').value||0,max:+$('#sMax').value||0,targets:$('#sTargets').value.split(',').map(parseMc).filter(Boolean).sort((a,b)=>a-b),maxSol:+$('#sMaxSol').value||1,rpc:r};put('settings',S);scan.loaded=false;toast('Saved')};
+  S={min:+$('#sMin').value||0,max:+$('#sMax').value||0,targets:$('#sTargets').value.split(',').map(parseMc).filter(Boolean).sort((a,b)=>a-b),maxSol:+$('#sMaxSol').value||1,rpc:r};put('settings',S);renderChips();if(scan.rows.length)renderScan();toast('Saved')};
 $('#speedBtn').onclick=async()=>{const b=$('#speedBtn');b.disabled=true;b.textContent='Testing…';try{
   const pings=[];for(let i=0;i<3;i++){const t=performance.now();await fetch('https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.core.min.js?p='+Date.now()+i,{cache:'no-store'});pings.push(performance.now()-t)}
   const t0=performance.now();const r=await fetch('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js?s='+Date.now(),{cache:'no-store'});const buf=await r.arrayBuffer();const sec=(performance.now()-t0)/1000;
-  const mbps=buf.byteLength*8/sec/1e6;const ping=Math.min(...pings);
-  $('#speedOut').innerHTML=`<div class="kpi"><span>Download</span><b>${mbps.toFixed(1)} Mbps</b></div><div class="kpi"><span>Ping</span><b>${Math.round(ping)} ms</b></div>`;
-  toast(ping>250||mbps<5?'Connection is slow: trades may land late':'Connection looks good for trading')}catch(e){toast('Speed test failed')}finally{b.disabled=false;b.textContent='Run speed test'}};
+  const mbps=buf.byteLength*8/sec/1e6,ping=Math.min(...pings);
+  $('#speedOut').innerHTML=`<div class="stat"><span>Download</span><b class="num ${mbps<5?'down':'up'}">${mbps.toFixed(1)} Mbps</b></div><div class="stat"><span>Ping</span><b class="num ${ping>250?'down':'up'}">${Math.round(ping)} ms</b></div>`;
+  toast(ping>250||mbps<5?'Slow connection: trades may land late':'Connection looks good for trading')}catch(e){toast('Speed test failed')}finally{b.disabled=false;b.textContent='Run speed test'}};
 
-/* ---------- start ---------- */
+/* start */
 recapTitle();renderAlerts();renderIns();fillSettings();renderJournal();route();
 majors();trending();runners();refreshWatch();loadNews();checkWallets();
-setInterval(()=>{if(document.hidden)return;majors();refreshWatch();if(location.hash==='#scanner')scanNow()},60000);
+setInterval(()=>{if(document.hidden)return;majors();refreshWatch();if(location.hash==='#trenches')scanNow()},60000);
 setInterval(()=>{if(!document.hidden)checkWallets()},120000);
 setInterval(()=>{if(!document.hidden){runners();trending()}},300000);
 }
