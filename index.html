@@ -49,6 +49,7 @@ section[data-v]{display:none}section[data-v].cur{display:block}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:none;background:rgba(11,13,16,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
 .bar .nav{display:grid;grid-template-columns:repeat(6,1fr)}
 .cg{display:grid;grid-template-columns:28px minmax(150px,2fr) 1fr .7fr .7fr .7fr 1fr 1fr 110px 36px;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+.cg:not(.h):hover{background:var(--hover)}
 .cg.h{font-size:11px;color:var(--dim);font-weight:600;background:var(--bg2)}
 @media(max-width:900px){.cg{grid-template-columns:22px minmax(0,1fr) auto auto 36px}.cg>.x1{display:none}}.bar .nav a{font-size:10px;padding:8px 2px}
 
@@ -221,6 +222,10 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <p class="note">Prices from CoinGecko's free data, refreshed every 2 minutes while this page is open. Tap ☆ to add a coin to My coins.</p>
 </section>
 
+<section data-v="coin">
+  <div id="coinOut"><div class="card"><p class="mute">Open a coin from Markets.</p></div></div>
+</section>
+
 <section data-v="list">
   <div class="hd"><h2>Portfolio</h2><button class="g" id="pfRefresh">Refresh</button></div>
   <div class="stats" id="pfStats"></div>
@@ -355,11 +360,11 @@ function sessions(){$('#clock').textContent=new Date().toLocaleTimeString([],{ho
 sessions();setInterval(sessions,30000);
 
 /* routing */
-const VIEWS=NAV.map(n=>n[0]);
+const VIEWS=[...NAV.map(n=>n[0]),'coin'];
 function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';
   document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('cur',s.dataset.v===v));
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('cur',a.dataset.k===v));
-  if(v==='trenches'){if(!scan.loaded)scanNow()}if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='markets'){cgTabs();loadMarkets();cgGlobal()}if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
+  if(v==='trenches'){if(!scan.loaded)scanNow()}if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='markets'){cgTabs();loadMarkets();cgGlobal()}if(v==='coin'&&!curCoin)location.hash='markets';if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 /* data */
@@ -705,7 +710,7 @@ async function cgGet(key,url){const c=CG.cache[key];if(c&&Date.now()-c.t<120000)
 function spark(arr,up){if(!arr||arr.length<2)return'';const w=100,h=30,mn=Math.min(...arr),mx=Math.max(...arr),r=mx-mn||1;const step=Math.max(1,Math.floor(arr.length/50));const pts=arr.filter((_,i)=>i%step===0).map((v,i,a)=>`${(i/(a.length-1)*w).toFixed(1)},${(h-(v-mn)/r*h).toFixed(1)}`).join(' ');
   return`<svg viewBox="0 0 ${w} ${h}" width="100" height="30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up?'var(--up)':'var(--down)'}" stroke-width="1.5"/></svg>`}
 function cgRow(c,i){const on=myCoins.includes(c.id);const up=(c.price_change_percentage_7d_in_currency??0)>=0;const img=okUrl(c.image)?`<img src="${esc(c.image)}" alt="" loading="lazy">`:'';
-  return`<div class="cg"><span class="dim num">${c.market_cap_rank??i+1}</span><div class="tk"><div class="av" style="width:30px;height:30px;border-radius:50%;background:var(--hover)">${img}</div><div><b>${esc(c.name)}</b><small>${esc(String(c.symbol||'').toUpperCase())}</small></div></div>
+  return`<div class="cg" data-cgid="${esc(c.id)}" style="cursor:pointer"><span class="dim num">${c.market_cap_rank??i+1}</span><div class="tk"><div class="av" style="width:30px;height:30px;border-radius:50%;background:var(--hover)">${img}</div><div><b>${esc(c.name)}</b><small>${esc(String(c.symbol||'').toUpperCase())}</small></div></div>
    <div class="r"><b class="num">${usd(c.current_price)}</b></div><div class="r x1">${pct(c.price_change_percentage_1h_in_currency)}</div><div class="r">${pct(c.price_change_percentage_24h_in_currency??c.price_change_percentage_24h)}</div><div class="r x1">${pct(c.price_change_percentage_7d_in_currency)}</div>
    <div class="r num x1">${usd(c.market_cap)}</div><div class="r num x1 mute">${usd(c.total_volume)}</div><div class="x1">${spark(c.sparkline_in_7d?.price,up)}</div>
    <button class="star${on?' on':''}" data-coin="${esc(c.id)}" aria-label="${on?'Remove from':'Add to'} My coins">${on?'★':'☆'}</button></div>`}
@@ -722,7 +727,53 @@ async function loadMarkets(){const out=$('#cgOut');out.innerHTML='<div class="em
 async function cgGlobal(){try{const g=(await cgGet('global','https://api.coingecko.com/api/v3/global')).data;
   $('#cgGlobal').innerHTML=`<div class="stat"><span>Total crypto market</span><b class="num">${usd(g.total_market_cap?.usd)}</b> ${pct(g.market_cap_change_percentage_24h_usd)}</div><div class="stat"><span>24h volume</span><b class="num">${usd(g.total_volume?.usd)}</b></div><div class="stat"><span>BTC dominance</span><b class="num">${(g.market_cap_percentage?.btc||0).toFixed(1)}%</b></div><div class="stat"><span>Stablecoins share</span><b class="num">${((g.market_cap_percentage?.usdt||0)+(g.market_cap_percentage?.usdc||0)).toFixed(1)}%</b></div>`}catch(e){}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-coin]');if(!b)return;const id=b.dataset.coin;const i=myCoins.indexOf(id);if(i>=0)myCoins.splice(i,1);else myCoins.push(id);put('myCoins',myCoins);
-  const on=i<0;b.classList.toggle('on',on);b.textContent=on?'★':'☆';cgTabs();toast(on?'Added to My coins':'Removed from My coins');if(CG.tab==='mine')loadMarkets()});
+  const on=i<0;b.classList.toggle('on',on);b.textContent=(on?'★':'☆')+(b.textContent.includes('My coins')?' My coins':'');cgTabs();toast(on?'Added to My coins':'Removed from My coins');if(CG.tab==='mine')loadMarkets()});
+
+/* coin page (CoinGecko) */
+let curCoin=null;const COIN={days:get('coinDays','7')};
+document.addEventListener('click',e=>{if(e.target.closest('[data-coin]'))return;const r=e.target.closest('[data-cgid]');if(!r)return;e.preventDefault();openCoin(r.dataset.cgid)});
+function openCoin(id){curCoin=id;location.hash='coin';loadCoin(id)}
+const fmtN=n=>n==null?'–':Number(n).toLocaleString(undefined,{maximumFractionDigits:0});
+async function loadCoin(id,quiet){const out=$('#coinOut');if(!quiet)out.innerHTML='<div class="card loading">Loading coin from CoinGecko…</div>';
+  let c;try{c=await cgGet('coin:'+id,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`)}catch(e){out.innerHTML='<div class="card"><p class="mute">CoinGecko is busy (free plan limit). Try again in a minute.</p><button class="g" onclick="location.reload()">Reload</button></div>';return}
+  if(curCoin!==id)return;const m=c.market_data||{},U=k=>m[k]?.usd;const sol=c.platforms?.solana||c.detail_platforms?.solana?.contract_address||'';
+  const ch=k=>m['price_change_percentage_'+k+'_in_currency']?.usd??m['price_change_percentage_'+k];
+  const fromAth=m.ath_change_percentage?.usd;const desc=String(c.description?.en||'').replace(/<[^>]*>/g,'').split(/\n\s*\n/)[0].slice(0,600);
+  const links=[[c.links?.homepage?.[0],'Website'],[c.links?.twitter_screen_name?`https://x.com/${c.links.twitter_screen_name}`:null,'X'],[c.links?.subreddit_url,'Reddit'],[(c.links?.blockchain_site||[]).find(okUrl),'Explorer'],[`https://www.coingecko.com/en/coins/${encodeURIComponent(id)}`,'CoinGecko']].filter(([u])=>okUrl(u));
+  const sig=(l,v,st,sub)=>`<div class="sig ${st||''}"><span>${l}</span><b class="num">${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;const st=v=>v==null?'':v>=0?'g':v>=-10?'y':'r';
+  const inMine=myCoins.includes(id);
+  out.innerHTML=`<div class="tokbar"><div class="thead"><div class="av" style="background:var(--hover);border-radius:50%">${okUrl(c.image?.large)?`<img src="${esc(c.image.large)}" alt="">`:esc((c.symbol||'?')[0])}</div><div style="flex:1;min-width:160px"><h2>${esc(c.name)} <span class="mute" style="font-weight:500;font-size:15px">${esc(String(c.symbol||'').toUpperCase())}</span> ${c.market_cap_rank?`<span class="pill n">#${c.market_cap_rank}</span>`:''}</h2>${sol?`<div class="addr">${esc(sol)}</div>`:''}</div>
+    <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:700">${usd(U('current_price'))}</div><div class="mute" style="font-size:12px">${pct(ch('24h'))} 24h</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${sol?`<a class="buy" href="https://gmgn.ai/sol/token/${encodeURIComponent(sol)}" target="_blank" rel="noopener">⚡ Buy on GMGN</a><button class="g" data-a="${esc(sol)}">Token checks</button>`:''}<button class="${inMine?'star on':'star'}" data-coin="${esc(id)}" style="width:auto;padding:0 12px">${inMine?'★ My coins':'☆ My coins'}</button><a class="btn g" href="#markets">← Markets</a></div></div></div>
+  <div class="card" style="margin-top:8px">
+   <div class="sigs" style="margin-top:0">
+    ${sig('1h',ch('1h')!=null?ch('1h').toFixed(2)+'%':'–',st(ch('1h')))}${sig('24h',ch('24h')!=null?ch('24h').toFixed(2)+'%':'–',st(ch('24h')))}${sig('7d',ch('7d')!=null?ch('7d').toFixed(2)+'%':'–',st(ch('7d')))}${sig('30d',ch('30d')!=null?ch('30d').toFixed(2)+'%':'–',st(ch('30d')))}${sig('1y',ch('1y')!=null?ch('1y').toFixed(1)+'%':'–',st(ch('1y')))}
+    ${sig('Market cap',usd(U('market_cap')))}${sig('Fully diluted',usd(U('fully_diluted_valuation')))}${sig('Volume 24h',usd(U('total_volume')),'',U('market_cap')?((U('total_volume')/U('market_cap'))*100).toFixed(1)+'% of mcap':'')}
+    ${sig('24h range',`${usd(U('low_24h'))} – ${usd(U('high_24h'))}`)}
+    ${sig('All-time high',usd(U('ath')),fromAth==null?'':fromAth>-20?'g':fromAth>-60?'y':'r',fromAth!=null?`${fromAth.toFixed(1)}% from ATH · ${m.ath_date?.usd?new Date(m.ath_date.usd).toLocaleDateString():''}`:'')}
+    ${sig('All-time low',usd(U('atl')),'',m.atl_change_percentage?.usd!=null?`+${Math.round(m.atl_change_percentage.usd).toLocaleString()}% since`:'')}
+    ${sig('Circulating',fmtN(m.circulating_supply),'',m.max_supply?`${(m.circulating_supply/m.max_supply*100).toFixed(1)}% of max`:m.total_supply?`total ${fmtN(m.total_supply)}`:'')}
+    ${sig('Max supply',m.max_supply?fmtN(m.max_supply):'No cap')}
+   </div>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="hd" style="margin:0 0 8px"><h3 style="margin:0">Price chart</h3><div class="chips" id="coinDays">${[['1','1D'],['7','7D'],['30','30D'],['365','1Y']].map(([d,n])=>`<button class="chip${COIN.days===d?' cur':''}" data-cd="${d}">${n}</button>`).join('')}</div></div><div id="coinChart" style="height:260px"><div class="loading">Loading chart…</div></div></div>
+  <div class="cols">
+   <div class="card"><h3>About ${esc(c.name)}</h3><p style="margin:0;color:var(--ink);opacity:.9">${esc(desc||'No description on CoinGecko.')}</p>${(c.categories||[]).length?`<div class="chips" style="margin-top:10px">${c.categories.filter(Boolean).slice(0,8).map(x=>`<span class="pill n">${esc(x)}</span>`).join('')}</div>`:''}</div>
+   <div class="card"><h3>Links</h3><div class="links" style="margin-top:0">${links.map(([u,n])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${c.genesis_date?`<p class="mute" style="font-size:13px">Launched ${esc(c.genesis_date)}</p>`:''}${sol?'<p class="note">This coin has a Solana token: use Token checks for holders, insiders and the verdict.</p>':''}</div>
+  </div>`;
+  $('#coinDays').querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{COIN.days=b.dataset.cd;put('coinDays',COIN.days);$('#coinDays').querySelectorAll('[data-cd]').forEach(x=>x.classList.toggle('cur',x===b));coinChart(id)});
+  coinChart(id)}
+async function coinChart(id){const box=$('#coinChart');if(!box)return;let d;try{d=await cgGet(`chart:${id}:${COIN.days}`,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=${COIN.days}`)}catch(e){box.innerHTML='<div class="empty">Chart busy, try again shortly.</div>';return}
+  const pts=(d.prices||[]).filter(p=>p[1]!=null);if(pts.length<2){box.innerHTML='<div class="empty">No chart data.</div>';return}
+  const draw=()=>{const W=box.clientWidth||600,H=260,pl=8,pr=64,pt=10,pb=22;const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);const x0=xs[0],x1=xs[xs.length-1],y0=Math.min(...ys),y1=Math.max(...ys),yr=y1-y0||1;
+    const X=t=>pl+(t-x0)/(x1-x0)*(W-pl-pr),Y=v=>pt+(1-(v-y0)/yr)*(H-pt-pb);const up=ys[ys.length-1]>=ys[0];const c=up?'var(--up)':'var(--down)';
+    const line=pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+    const ticks=[y1,(y0+y1)/2,y0];const fx=t=>{const dt=new Date(t);return COIN.days==='1'?dt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):dt.toLocaleDateString([],{month:'short',day:'numeric'})};
+    box.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block"><defs><linearGradient id="cgG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${up?'#2ee59d':'#ff5c6c'}" stop-opacity=".25"/><stop offset="1" stop-color="${up?'#2ee59d':'#ff5c6c'}" stop-opacity="0"/></linearGradient></defs>
+      ${ticks.map(v=>`<line x1="${pl}" x2="${W-pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#222832"/><text x="${W-pr+6}" y="${(Y(v)+4).toFixed(1)}" fill="#7c8592" font-size="11" font-family="JetBrains Mono,monospace">${usd(v)}</text>`).join('')}
+      <path d="${line}L${X(x1).toFixed(1)},${H-pb}L${X(x0).toFixed(1)},${H-pb}Z" fill="url(#cgG)"/><path d="${line}" fill="none" stroke="${c}" stroke-width="2"/>
+      <text x="${pl}" y="${H-6}" fill="#7c8592" font-size="11">${fx(x0)}</text><text x="${W-pr}" y="${H-6}" fill="#7c8592" font-size="11" text-anchor="end">${fx(x1)}</text></svg>`};
+  draw();if(!box._ro){box._ro=new ResizeObserver(()=>draw());box._ro.observe(box)}else{box._ro.disconnect();box._ro=new ResizeObserver(()=>draw());box._ro.observe(box)}}
 
 /* news */
 const FEEDS=['https://cointelegraph.com/rss','https://www.coindesk.com/arc/outboundfeeds/rss/','https://decrypt.co/feed','https://bitcoinist.com/feed/'];
