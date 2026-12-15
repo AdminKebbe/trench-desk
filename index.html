@@ -452,7 +452,7 @@ function verdictOf({p,rep,holders,top10,devPct,ageMin,realH}){const bad=[],warn=
   const lvl=bad.length?'Avoid':warn.length>=2?'Risky':warn.length?'Caution':'Looks clean';return{lvl,bad,warn,info}}
 let curTok=null;
 async function loadInsiders(addr,sym,sup,dec){const box=$('#insBox');if(!box)return;let g;
-  try{g=await j(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(addr)}/insiders/graph`,{},12000)}catch(e){box.innerHTML='<div class="empty">Insider data unavailable right now.</div>';return}
+  const C=loadInsiders.c||(loadInsiders.c={});try{if(C[addr]&&Date.now()-C[addr].t<120000)g=C[addr].g;else{g=await j(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(addr)}/insiders/graph`,{},12000);C[addr]={t:Date.now(),g}}}catch(e){box.innerHTML='<div class="empty">Insider data unavailable right now.</div>';return}
   if(curTok!==addr||!$('#insBox'))return;const nets=(Array.isArray(g)?g:[]).filter(n=>(n.nodes||[]).length);
   if(!nets.length){box.innerHTML='<div class="empty up">No linked insider wallets found.</div>';return}
   box.innerHTML=nets.map((n,ni)=>{const src=new Set((n.links||[]).map(l=>l.source));const nodes=[...n.nodes].sort((a,b)=>(src.has(b.id)-src.has(a.id))||((b.holdings||0)-(a.holdings||0)));
