@@ -397,13 +397,31 @@ async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerH
   const mc=mcOf(p);const bot=botScore(p,rep);const h1=p?.txns?.h1||{};const inW=watch.some(w=>w.addr===addr);
   const chk=(l,v)=>`<div class="chk"><span class="mute">${l}</span><span>${v}</span></div>`;
   const risks=rep?.risks||[];const devRisk=risks.filter(r=>/creator|dev/i.test(r.name));
-  const top10=(rep?.topHolders||[]).slice(0,10).reduce((s,h)=>s+(+h.pct||0),0);
+  const KA=rep?.knownAccounts||{};const kaOf=h=>KA[h.owner]||KA[h.address]||null;const isPool=h=>{const k=kaOf(h);return k&&/AMM|LP|POOL|LOCKER/i.test(k.type||'')};
+  const allH=rep?.topHolders||[];const realH=allH.filter(h=>!isPool(h));const poolsN=allH.length-realH.length;
+  const top10=realH.slice(0,10).reduce((s,h)=>s+(+h.pct||0),0);
+  const dec=rep?.token?.decimals??6,sup=rep?.token?.supply?rep.token.supply/10**dec:0;const devPct=sup&&rep?.creatorBalance!=null?rep.creatorBalance/sup*100:null;
+  const holders=rep?.totalHolders!=null?Math.max(0,rep.totalHolders-poolsN):null;
+  const mk=(rep?.markets||[])[0];const onPump=mk&&/pump_fun$/i.test(mk.marketType||'');const lpLock=mk?.lp?.lpLockedPct;
+  const devTok=(rep?.creatorTokens||[]).length;
+  const info=rep?`<div class="stats" style="margin-top:12px">
+    <div class="stat"><span>Holders</span><b class="num">${holders!=null?holders.toLocaleString():'–'}</b></div>
+    <div class="stat"><span>Top 10 hold</span><b class="num ${top10>35?'down':top10>20?'warn':'up'}">${top10.toFixed(1)}%</b></div>
+    <div class="stat"><span>Dev holds</span><b class="num ${devPct>5?'down':'up'}">${devPct!=null?devPct.toFixed(2)+'%':'–'}</b></div>
+    <div class="stat"><span>Insiders</span><b class="num ${rep.graphInsidersDetected>0?'down':'up'}">${rep.graphInsidersDetected??0}</b></div>
+    <div class="stat"><span>Dev's other tokens</span><b class="num ${devTok>5?'warn':''}">${devTok}</b></div>
+    <div class="stat"><span>Stage</span><b style="font-size:14px">${onPump?'<span class="pill y">Bonding curve</span>':'<span class="pill g">Graduated</span>'}</b></div>
+    <div class="stat"><span>LP locked</span><b class="num">${lpLock!=null?Math.round(lpLock)+'%':'–'}</b></div>
+    <div class="stat"><span>Tax</span><b class="num ${(rep.transferFee?.pct||0)>0?'down':''}">${(rep.transferFee?.pct||0)}%</b></div>
+    <div class="stat"><span>Launchpad</span><b style="font-size:13px">${esc(rep.launchpad?.name||'–')}</b></div>
+  </div>`:'';
   out.innerHTML=`<div class="card">
    <div class="thead">${avatar(p,sym)}<div style="flex:1;min-width:180px"><h2>${esc(sym)} <span class="mute" style="font-weight:500;font-size:15px">${esc(name)}</span></h2><div class="addr">${esc(addr)}</div></div>
    <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:700">${usd(mc)}</div><div class="mute" style="font-size:12px">market cap · ${pct(p?.priceChange?.h24)} 24h</div></div>
    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="${inW?'g':''}" id="addWatch">${inW?'★ On watchlist':'☆ Watchlist'}</button><button class="g" id="addPf">+ Portfolio</button></div></div>
    <form id="pfQuick" hidden style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="pfqSol" type="number" step="0.01" min="0" placeholder="SOL invested" style="flex:1 1 110px" required><input id="pfqMc" placeholder="Entry mcap (blank = ${usd(mc)})" style="flex:1 1 180px"><button>Save position</button></form>
    <div class="links">${linksFor(addr)}</div>
+   ${info}
    ${p?`<div class="stats" style="margin-top:12px">
      <div class="stat"><span>Price</span><b class="num">${usd(+p.priceUsd)}</b></div><div class="stat"><span>Liquidity</span><b class="num">${usd(p.liquidity?.usd)}</b></div>
      <div class="stat"><span>Vol 24h</span><b class="num">${usd(p.volume?.h24)}</b></div><div class="stat"><span>Age</span><b class="num">${p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–'}</b></div>
@@ -413,7 +431,7 @@ async function lookup(addr){const out=$('#lookOut');if(!isAddr(addr)){out.innerH
   <div class="cols">
    <div style="display:grid;gap:12px;align-content:start">
     <div class="card"><h3>Linked tweet</h3><div class="tweet" id="tweetBox"></div></div>
-    <div class="card"><h3>Top holders ${top10?`<span class="pill ${top10>35?'r':top10>20?'y':'g'}">Top 10 hold ${top10.toFixed(1)}%</span>`:''}</h3>${(rep?.topHolders||[]).length?`<div class="tbl"><table><thead><tr><th>Wallet</th><th style="text-align:right">Share</th><th></th></tr></thead><tbody>${rep.topHolders.slice(0,10).map(h=>`<tr><td><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(h.owner||h.address)}" target="_blank" rel="noopener">${esc(short(h.owner||h.address))}</a></td><td class="num" style="text-align:right">${(+h.pct).toFixed(2)}%</td><td>${h.insider?'<span class="pill r">Insider</span>':''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Not available. Use the Solscan link.</div>'}</div>
+    <div class="card"><h3>Top holders ${holders!=null?`<span class="pill n">${holders.toLocaleString()} holders</span>`:''}</h3>${allH.length?`<div class="tbl"><table><thead><tr><th>Wallet</th><th style="text-align:right">Share</th><th></th></tr></thead><tbody>${allH.slice(0,12).map(h=>{const k=kaOf(h);return`<tr><td><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(h.owner||h.address)}" target="_blank" rel="noopener">${esc(short(h.owner||h.address))}</a></td><td class="num" style="text-align:right">${(+h.pct).toFixed(2)}%</td><td>${k?`<span class="pill ${/CREATOR/i.test(k.type)?'r':'n'}">${esc(/CREATOR/i.test(k.type)?'Dev':(k.name||k.type)+(isPool(h)?' pool':''))}</span>`:''}${h.insider?' <span class="pill r">Insider</span>':''}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Not available. Use the Solscan link.</div>'}<div class="note">Pool accounts are labelled and left out of the holder count and the top 10.</div></div>
    </div>
    <div style="display:grid;gap:12px;align-content:start">
     <div class="card"><h3>Safety checks</h3>
