@@ -234,6 +234,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="grid" style="margin-top:12px">
     <div class="card"><h3>Tracked wallets</h3><div id="walList"></div></div>
     <div class="card" style="grid-column:span 2;min-width:0"><h3>Latest buys</h3><div id="walActivity"></div></div>
+    <div class="card"><h3>Followed devs <span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">launch alerts</span></h3><div id="followList"></div></div>
     <div class="card"><h3>Rugger list <span class="pill r">devs to avoid</span></h3><div id="rugList"></div></div>
   </div>
   <p class="note">Public on-chain data only. Buys inside your market cap range get a badge and an alert. The free Solana connection is slow; add your own RPC link in Settings for steady tracking.</p>
@@ -295,7 +296,7 @@ const get=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('td_'+k));return v
 const put=(k,v)=>{try{localStorage.setItem('td_'+k,JSON.stringify(v))}catch(e){}};
 const DEF_INS=[['CryptoHayes','Arthur Hayes'],['blknoiz06','Ansem'],['RaoulGMI','Raoul Pal'],['MustStopMurad','Murad'],['woonomic','Willy Woo']];
 let S=Object.assign({min:20000,max:30000,targets:[100000,500000,1000000],maxSol:1,rpc:''},get('settings',{}));
-let ruggers=get('ruggers',{});
+let ruggers=get('ruggers',{});let follows=get('follows',{});
 let portfolio=get('portfolio',[]),solPx=get('solPx',0);
 let watch=get('watch',[]),wallets=get('wallets',[]),journal=get('journal',[]),alerts=get('alerts',[]),insiders=get('insiders',DEF_INS);
 const lastVisit=get('lastVisit',0);put('lastVisit',Date.now());
@@ -429,6 +430,18 @@ function linksFor(a){const e=encodeURIComponent(a);return[['GMGN',`https://gmgn.
 function trackWallet(a,name){if(!isAddr(a))return;if(wallets.some(w=>w.addr===a)){toast('Already tracking this wallet');return}wallets.push({addr:a,name,seen:[]});put('wallets',wallets);toast(`Tracking ${name}`);renderWallets();checkWallets();document.querySelectorAll(`[data-track="${CSS.escape(a)}"]`).forEach(b=>{b.textContent='✓ Tracking';b.disabled=true})}
 const trackBtn=(a,name)=>wallets.some(w=>w.addr===a)?`<button class="x" disabled>✓ Tracking</button>`:`<button class="x" data-track="${esc(a)}" data-tname="${esc(name)}">+ Track</button>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-track]');if(!b)return;e.preventDefault();e.stopPropagation();trackWallet(b.dataset.track,b.dataset.tname)},true);
+function followDev(dev,from){if(!isAddr(dev))return;if(follows[dev]){delete follows[dev];toast('Unfollowed dev')}else{follows[dev]={from:from||'',t:Date.now(),launches:[]};toast('Following dev: you get an alert when they launch')}put('follows',follows);renderFollows();devWatch()}
+function renderFollows(){const el=$('#followList');if(!el)return;const list=Object.entries(follows).sort((a,b)=>b[1].t-a[1].t);
+  el.innerHTML=list.length?list.map(([d,f])=>`<div class="li" style="align-items:flex-start"><span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">Dev</span><div class="grow"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(d)}" target="_blank" rel="noopener">${esc(short(d))}</a> <small>${f.from?'from '+esc(f.from):''}</small><br>${(f.launches||[]).length?f.launches.slice(0,4).map(l=>`<a href="#" data-a="${esc(l.mint)}" class="pill g" style="margin:3px 4px 0 0">${esc(l.sym||short(l.mint))} · ${ago(Date.now()-l.t)} ago</a>`).join(''):'<small>No new launches seen yet</small>'}</div>${trackBtn(d,(f.from||'followed')+' dev')}<button class="x" data-unfollow="${esc(d)}">Unfollow</button></div>`).join('')+`<div class="note">Launch alerts come from Pump.fun's free live feed and work while the dashboard is open. ${devW.ws&&devW.ws.readyState===1?'<span class="up">● Watching now</span>':'<span class="dim">○ Not connected</span>'}</div>`:'<div class="empty">No devs followed yet. Open a token and tap ★ Follow dev on a dev you trust.</div>';
+  el.querySelectorAll('[data-unfollow]').forEach(b=>b.onclick=()=>followDev(b.dataset.unfollow))}
+const devW={ws:null,rc:null};
+function devWatch(){const n=Object.keys(follows).length;if(!n||S.auto===false){if(devW.ws){devW.ws.onclose=null;try{devW.ws.close()}catch(e){}devW.ws=null}return}
+  if(devW.ws&&devW.ws.readyState<2)return;try{devW.ws=new WebSocket('wss://pumpportal.fun/api/data')}catch(e){return}
+  devW.ws.onopen=()=>{devW.ws.send(JSON.stringify({method:'subscribeNewToken'}));renderFollows()};
+  devW.ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(d?.txType!=='create'||!follows[d.traderPublicKey])return;const f=follows[d.traderPublicKey];
+    if((f.launches||[]).some(l=>l.mint===d.mint))return;f.launches=[{mint:d.mint,sym:d.symbol,name:d.name,t:Date.now()},...(f.launches||[])].slice(0,20);put('follows',follows);renderFollows();
+    addAlert(`Followed dev launched ${d.symbol||'a new token'}`,`${d.name||''} · dev ${short(d.traderPublicKey)}${f.from?' (from '+f.from+')':''}. Tap to check before buying.`)};
+  devW.ws.onclose=()=>{devW.ws=null;renderFollows();clearTimeout(devW.rc);devW.rc=setTimeout(devWatch,60000)}}
 function flagDev(dev,info){if(!dev)return;const r=ruggers[dev]||{n:0,tokens:[],t:0};if(!r.tokens.some(x=>x.mint===info.mint)){r.tokens.unshift(info);r.tokens=r.tokens.slice(0,20);r.n=r.tokens.length}r.t=Date.now();if(info.manual)r.manual=true;ruggers[dev]=r;put('ruggers',ruggers);renderRuggers()}
 function unflagDev(dev){delete ruggers[dev];put('ruggers',ruggers);renderRuggers()}
 function renderRuggers(){const el=$('#rugList');if(!el)return;const list=Object.entries(ruggers).sort((a,b)=>b[1].t-a[1].t);
@@ -439,6 +452,7 @@ function verdictOf({p,rep,holders,top10,devPct,ageMin,realH}){const bad=[],warn=
   if(rep?.mintAuthority)bad.push('Dev can still mint more tokens');
   if(rep?.freezeAuthority)bad.push('Dev can freeze your tokens');
   if(rep?.creator&&ruggers[rep.creator])bad.push(`This dev is on your rugger list (${ruggers[rep.creator].n} token${ruggers[rep.creator].n>1?'s':''})`);
+  if(rep?.creator&&follows[rep.creator])info.push('Dev you follow');
   if(rep?.creator&&devPct===0)info.push('Dev sold out: can\'t dump on you');
   if((ch.h1??0)<=-60||(ch.h24??0)<=-80)bad.push(`Price crashed (${Math.round(Math.min(ch.h1??0,ch.h24??0))}%)`);
   else if((ch.h1??0)<=-35)warn.push(`Price down ${Math.round(ch.h1)}% in 1h`);
@@ -525,13 +539,14 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
      ${bot.notes.length?`<div class="note">${bot.notes.map(esc).join(' · ')}</div>`:''}
      ${risks.length?`<div style="margin-top:10px">${risks.map(r=>`<div class="li" style="align-items:flex-start"><span class="pill ${r.level==='danger'?'r':'y'}">${r.level==='danger'?'Danger':'Warn'}</span><div class="grow"><b style="font-size:13px">${esc(r.name)}</b>${r.value?` <span class="mute">· ${esc(r.value)}</span>`:''}<br><small>${esc(r.description||'')}</small></div></div>`).join('')}</div>`:''}
      <div class="note">DEX paid means the team paid for a DexScreener profile. That's marketing, not safety.</div></div>
-    <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}${ruggers[rep.creator]?`<p class="down" style="font-size:13px"><b>On your rugger list:</b> ${ruggers[rep.creator].tokens.map(t=>esc(t.sym||short(t.mint))+' ('+esc(t.why)+')').join(', ')}</p>`:''}${devPct===0?'<p style="font-size:13px;margin:6px 0 0;color:#b3a8ff">Dev has sold out. They can no longer dump on holders; many traders wait for this before buying.</p>':''}${(rep.creatorTokens||[]).length?`<p style="font-size:13px;margin:8px 0 4px"><b>${rep.creatorTokens.length}</b> other tokens by this dev:</p>${rep.creatorTokens.slice(0,6).map(t=>`<div class="chk"><a href="#" data-a="${esc(t.mint||'')}">${esc(short(t.mint||''))}</a><span class="num mute">${t.marketCap!=null?usd(t.marketCap):''}</span></div>`).join('')}`:''}<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">Dev on GMGN</a>${trackBtn(rep.creator,sym+' dev')}${ruggers[rep.creator]?`<button class="g" id="unflagBtn">Remove from rugger list</button>`:`<button class="g" id="flagBtn" style="color:var(--down)">Flag dev as rugger</button>`}</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
+    <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}${follows[rep.creator]?`<p style="font-size:13px;color:#b3a8ff"><b>You follow this dev</b>${follows[rep.creator].from?' (from '+esc(follows[rep.creator].from)+')':''}.</p>`:''}${ruggers[rep.creator]?`<p class="down" style="font-size:13px"><b>On your rugger list:</b> ${ruggers[rep.creator].tokens.map(t=>esc(t.sym||short(t.mint))+' ('+esc(t.why)+')').join(', ')}</p>`:''}${devPct===0?'<p style="font-size:13px;margin:6px 0 0;color:#b3a8ff">Dev has sold out. They can no longer dump on holders; many traders wait for this before buying.</p>':''}${(rep.creatorTokens||[]).length?`<p style="font-size:13px;margin:8px 0 4px"><b>${rep.creatorTokens.length}</b> other tokens by this dev:</p>${rep.creatorTokens.slice(0,6).map(t=>`<div class="chk"><a href="#" data-a="${esc(t.mint||'')}">${esc(short(t.mint||''))}</a><span class="num mute">${t.marketCap!=null?usd(t.marketCap):''}</span></div>`).join('')}`:''}<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">Dev on GMGN</a>${trackBtn(rep.creator,sym+' dev')}<button class="${follows[rep.creator]?'':'g'}" id="followBtn" ${follows[rep.creator]?'':'style="color:#b3a8ff"'}>${follows[rep.creator]?'★ Following dev':'☆ Follow dev'}</button>${ruggers[rep.creator]?`<button class="g" id="unflagBtn">Remove from rugger list</button>`:`<button class="g" id="flagBtn" style="color:var(--down)">Flag dev as rugger</button>`}</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
    </div>
   </div>`;
   if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
   $('#tokRefresh').onclick=()=>lookup(addr,true);
   loadInsiders(addr,sym,sup,dec);
+  $('#followBtn')&&($('#followBtn').onclick=()=>{followDev(rep.creator,sym);lookup(addr,true)});
   $('#flagBtn')&&($('#flagBtn').onclick=()=>{flagDev(rep.creator,{mint:addr,sym,why:'flagged by you',manual:true,t:Date.now()});toast('Dev added to your rugger list');lookup(addr)});
   $('#unflagBtn')&&($('#unflagBtn').onclick=()=>{unflagDev(rep.creator);toast('Dev removed from your list');lookup(addr)});
   $('#addWatch').onclick=()=>{toggleWatch(addr,sym);const on=watch.some(w=>w.addr===addr);$('#addWatch').textContent=on?'★ On watchlist':'☆ Watchlist';$('#addWatch').className=on?'g':''};
@@ -740,7 +755,7 @@ async function renderLive(){const list=live.items[live.tab];if(!list.length){$('
 const SKIP=new Set(['So11111111111111111111111111111111111111112','EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']);
 let walAct=get('walAct',[]);
 async function rpc(method,params){const r=await j(S.rpc||'https://api.mainnet-beta.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})},15000);if(r.error)throw new Error(r.error.message);return r.result}
-function renderWallets(){renderRuggers();$('#walList').innerHTML=wallets.length?wallets.map((w,i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc((w.name||'W').slice(0,1).toUpperCase())}</div><div class="grow"><b>${esc(w.name||'Wallet')}</b><br><small class="addr">${esc(short(w.addr))}</small></div><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">GMGN</a><button class="x" data-wrm="${i}" aria-label="Stop tracking">✕</button></div>`).join(''):'<div class="empty">No wallets yet.</div>';
+function renderWallets(){renderRuggers();renderFollows();$('#walList').innerHTML=wallets.length?wallets.map((w,i)=>`<div class="li"><div class="av" style="background:${HUES[i%HUES.length]}">${esc((w.name||'W').slice(0,1).toUpperCase())}</div><div class="grow"><b>${esc(w.name||'Wallet')}</b><br><small class="addr">${esc(short(w.addr))}</small></div><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(w.addr)}" target="_blank" rel="noopener">GMGN</a><button class="x" data-wrm="${i}" aria-label="Stop tracking">✕</button></div>`).join(''):'<div class="empty">No wallets yet.</div>';
   document.querySelectorAll('[data-wrm]').forEach(b=>b.onclick=()=>{wallets.splice(+b.dataset.wrm,1);put('wallets',wallets);renderWallets()});
   $('#walActivity').innerHTML=walAct.length?walAct.slice(0,30).map(a=>`<div class="li" data-a="${esc(a.mint)}" style="cursor:pointer"><span class="pill g">Buy</span><div class="grow"><b>${esc(a.sym||short(a.mint))}</b> <small>by ${esc(a.w)} · ${ago(Date.now()-a.t)} ago</small></div><span class="num">${usd(a.mc)}</span>${a.inRange?'<span class="pill y">In range</span>':''}</div>`).join(''):`<div class="empty">${wallets.length?'No buys seen yet. Checks run every 2 minutes while the dashboard is open.':'Add a wallet to start.'}</div>`}
 $('#walForm').onsubmit=e=>{e.preventDefault();const a=$('#walAddr').value.trim();if(!isAddr(a)){toast('Not a Solana wallet address');return}
@@ -784,11 +799,11 @@ $('#speedBtn').onclick=async()=>{const b=$('#speedBtn');b.disabled=true;b.textCo
 $('#homeRefresh').onclick=()=>{majors();trending();runners();loadTrending(true);refreshWatch();loadNews();toast('Refreshing…')};
 /* auto refresh switch */
 function autoBtn(){const on=S.auto!==false;const b=$('#autoBtn');b.textContent=on?'⟳ Auto':'⟳ Off';b.classList.toggle('cur',on)}
-$('#autoBtn').onclick=()=>{S.auto=S.auto===false;put('settings',S);autoBtn();toast(S.auto!==false?'Auto-refresh on':'Auto-refresh off')};
+$('#autoBtn').onclick=()=>{S.auto=S.auto===false;put('settings',S);autoBtn();devWatch();toast(S.auto!==false?'Auto-refresh on':'Auto-refresh off')};
 const AUTO=()=>S.auto!==false&&!document.hidden;
 
 /* start */
-autoBtn();recapTitle();renderAlerts();renderIns();fillSettings();renderJournal();route();
+autoBtn();recapTitle();renderAlerts();devWatch();renderIns();fillSettings();renderJournal();route();
 trChips();loadTrending();majors();trending();runners();refreshWatch();loadNews();checkWallets();
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#markets'&&Date.now()%120000<60000)loadMarkets();majors();refreshWatch();if(location.hash==='#list')renderPortfolio()},60000);
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#trenches')scanNow();if(location.hash==='#token'&&curTok)lookup(curTok,true)},30000);
