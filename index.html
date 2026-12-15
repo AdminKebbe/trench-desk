@@ -180,8 +180,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 
 <section data-v="trenches">
   <div class="hd"><h2>Trenches</h2><div class="row" style="display:flex;gap:8px;align-items:center"><span class="mute" id="scanTime" style="font-size:12px"></span><button class="g" id="scanBtn">Refresh</button></div></div>
-  <div class="chips" id="modeChips" style="margin-bottom:12px"><button class="chip cur" data-mode="scan">Scanner</button><button class="chip" data-mode="live">● Pump.fun live</button></div>
-  <div id="scanPane">
+    <div id="scanPane">
   <div class="chips" id="rangeChips" style="margin-bottom:8px"></div>
   <form id="mcForm" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="mute" style="font-size:12px">Mcap</span><input id="mcMin" placeholder="Min e.g. 0" style="width:120px;height:34px"><span class="mute">to</span><input id="mcMax" placeholder="Max e.g. 10k" style="width:120px;height:34px"><button style="height:34px">Apply</button></form>
   <div class="chips" id="srcChips" style="margin-bottom:8px"></div>
@@ -191,11 +190,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="rows" id="scanOut"><div class="empty">Loading…</div></div>
   <p class="note">Sources: new and trending Solana pools from GeckoTerminal, including Pump.fun (paid or not), and tokens that paid DexScreener for a profile or boost (marked DEX paid). <b>Curve</b> is how far a Pump.fun token is along its bonding curve (red = early, green = close; 100% ✓ = graduated to a real pool, around 410 SOL market cap). For tokens still on the curve it is estimated from the market cap. While on the curve Pump.fun holds the liquidity, so DexScreener shows none. Graduated tokens with no liquidity at all are hidden. DEX paid is marketing, not safety: tap a token to check it before buying.</p>
   </div>
-  <div id="livePane" hidden>
-    <div class="chips" id="liveChips" style="margin-bottom:12px"><button class="chip cur" data-lv="new">New launches</button><button class="chip" data-lv="grad">Graduations</button><span class="mute" id="liveStatus" style="font-size:12px;align-self:center"></span></div>
-    <div class="rows" id="liveOut"><div class="empty">Connecting to the Pump.fun live feed…</div></div>
-    <p class="note">Live feed from PumpPortal, a free public stream of Pump.fun. New launches are seconds old: most go to zero. Tap a token to run the safety checks; the price data appears once DexScreener picks it up, usually within a minute.</p>
-  </div>
+
 </section>
 
 <section data-v="token">
@@ -347,7 +342,7 @@ const VIEWS=NAV.map(n=>n[0]);
 function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';
   document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('cur',s.dataset.v===v));
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('cur',a.dataset.k===v));
-  if(v==='trenches'){if(!scan.loaded)scanNow();setMode(live.mode)}else if(live.ws)liveClose();if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='markets'){cgTabs();loadMarkets();cgGlobal()}if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
+  if(v==='trenches'){if(!scan.loaded)scanNow()}if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='markets'){cgTabs();loadMarkets();cgGlobal()}if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 /* data */
@@ -678,8 +673,8 @@ $('#scanBtn').onclick=scanNow;
 const live={ws:null,mode:get('mode','scan'),tab:'new',items:{new:[],grad:[]},timer:null};
 function setMode(m){live.mode=m;put('mode',m);document.querySelectorAll('#modeChips [data-mode]').forEach(b=>b.classList.toggle('cur',b.dataset.mode===m));
   $('#scanPane').hidden=m!=='scan';$('#livePane').hidden=m!=='live';$('#scanBtn').hidden=m!=='scan';if(m==='live')liveConnect();else liveClose()}
-document.querySelectorAll('#modeChips [data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-document.querySelectorAll('#liveChips [data-lv]').forEach(b=>b.onclick=()=>{live.tab=b.dataset.lv;document.querySelectorAll('#liveChips [data-lv]').forEach(x=>x.classList.toggle('cur',x===b));renderLive()});
+
+[].forEach(b=>b.onclick=()=>{live.tab=b.dataset.lv;document.querySelectorAll('#liveChips [data-lv]').forEach(x=>x.classList.toggle('cur',x===b));renderLive()});
 async function livePoll(){if(live.mode!=='live')return;try{const d=await j('https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=1');
     const items=(d.data||[]).filter(x=>/pump/i.test(x.relationships?.dex?.data?.id||'')).map(x=>({mint:String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''),t:Date.parse(x.attributes?.pool_created_at)||Date.now(),name:String(x.attributes?.name||'').replace(/ \/ SOL$/,''),sym:String(x.attributes?.name||'').split(' / ')[0],mc:+x.attributes?.fdv_usd||null,buy:0,grad:/pumpswap/i.test(x.relationships?.dex?.data?.id||'')})).filter(i=>isAddr(i.mint));
     for(const it of items.reverse()){const k=it.grad?'grad':'new';if(!live.items[k].some(x=>x.mint===it.mint)){live.items[k].unshift(it)}}live.items.new=live.items.new.slice(0,80);live.items.grad=live.items.grad.slice(0,80);
