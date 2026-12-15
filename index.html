@@ -842,7 +842,7 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-coin]'))return;
 function openCoin(id){curCoin=id;location.hash='coin';loadCoin(id)}
 const fmtN=n=>n==null?'–':Number(n).toLocaleString(undefined,{maximumFractionDigits:0});
 async function loadCoin(id,quiet){const out=$('#coinOut');if(!quiet)out.innerHTML='<div class="card loading">Loading coin from CoinGecko…</div>';
-  let c;try{c=await cgGet('coin:'+id,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`)}catch(e){const n=(loadCoin.r=(loadCoin.r||0)+1);if(n<=4&&curCoin===id){out.innerHTML=`<div class="card loading">CoinGecko's free plan is busy, retrying in ${8*n}s… (${n}/4)</div>`;setTimeout(()=>curCoin===id&&loadCoin(id),8000*n)}else{loadCoin.r=0;out.innerHTML='<div class="card"><p class="mute">CoinGecko is busy (free plan limit). Try again in a minute.</p><button class="g" id="coinRetry">Try again</button></div>';$('#coinRetry').onclick=()=>loadCoin(id)}return}loadCoin.r=0;
+  let c;try{c=await cgGet('coin2:'+id,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}?localization=false&tickers=true&market_data=true&community_data=false&developer_data=false&sparkline=false`)}catch(e){const n=(loadCoin.r=(loadCoin.r||0)+1);if(n<=4&&curCoin===id){out.innerHTML=`<div class="card loading">CoinGecko's free plan is busy, retrying in ${8*n}s… (${n}/4)</div>`;setTimeout(()=>curCoin===id&&loadCoin(id),8000*n)}else{loadCoin.r=0;out.innerHTML='<div class="card"><p class="mute">CoinGecko is busy (free plan limit). Try again in a minute.</p><button class="g" id="coinRetry">Try again</button></div>';$('#coinRetry').onclick=()=>loadCoin(id)}return}loadCoin.r=0;
   if(curCoin!==id)return;const m=c.market_data||{},U=k=>m[k]?.usd;const sol=c.platforms?.solana||c.detail_platforms?.solana?.contract_address||'';
   const ch=k=>m['price_change_percentage_'+k+'_in_currency']?.usd??m['price_change_percentage_'+k];
   const fromAth=m.ath_change_percentage?.usd;const desc=String(c.description?.en||'').replace(/<[^>]*>/g,'').split(/\n\s*\n/)[0].slice(0,600);
@@ -871,7 +871,9 @@ async function loadCoin(id,quiet){const out=$('#coinOut');if(!quiet)out.innerHTM
   $('#coinDays').querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{COIN.days=b.dataset.cd;put('coinDays',COIN.days);$('#coinDays').querySelectorAll('[data-cd]').forEach(x=>x.classList.toggle('cur',x===b));coinChart(id)});
   $('#coinSrc').querySelectorAll('[data-csrc]').forEach(b=>b.onclick=()=>{COIN.src=b.dataset.csrc;put('coinSrc',COIN.src);$('#coinSrc').querySelectorAll('[data-csrc]').forEach(x=>x.classList.toggle('cur',x===b));showCoinChart(id,c,sol)});
   if(COIN.src==='gmgn'&&!sol)COIN.src='tv';showCoinChart(id,c,sol)}
-function tvSym(c){const s2=(c.symbol||'').toUpperCase();return /^(USDT|USDC|DAI|FDUSD|USDE|PYUSD|USD1)$/.test(s2)?`CRYPTO:${s2}USD`:`CRYPTO:${s2}USD`}
+function tvSym(c){const EX=[['binance','BINANCE'],['bybit_spot','BYBIT'],['okex','OKX'],['gdax','COINBASE'],['kraken','KRAKEN'],['gate','GATEIO'],['kucoin','KUCOIN'],['mxc','MEXC'],['bitget','BITGET'],['htx','HTX'],['crypto_com','CRYPTOCOM']];const T=c.tickers||[];
+  for(const[k,tv]of EX){const t=T.find(t=>t.market?.identifier===k&&/^(USDT|USD|USDC)$/.test(t.target)&&/^[A-Z0-9]{1,15}$/.test(t.base));if(t)return`${tv}:${t.base}${t.target}`}
+  return`CRYPTO:${(c.symbol||'').toUpperCase()}USD`}
 function showCoinChart(id,c,sol){const box=$('#coinChart'),note=$('#coinChartNote');if(!box)return;$('#coinDays').hidden=COIN.src!=='line';
   if(COIN.src==='line'){box.style.height='260px';box.innerHTML='<div class="loading">Loading chart…</div>';note.textContent='Price line from CoinGecko.';setTimeout(()=>coinChart(id),300);return}
   box.style.height='';
