@@ -323,7 +323,7 @@ const put=(k,v)=>{try{localStorage.setItem('td_'+k,JSON.stringify(v))}catch(e){}
 const DEF_INS=[['CryptoHayes','Arthur Hayes'],['blknoiz06','Ansem'],['RaoulGMI','Raoul Pal'],['MustStopMurad','Murad'],['woonomic','Willy Woo']];
 let S=Object.assign({min:20000,max:30000,targets:[100000,500000,1000000],maxSol:1,rpc:''},get('settings',{}));
 let ruggers=get('ruggers',{});let follows=get('follows',{});
-let portfolio=get('portfolio',[]),solPx=get('solPx',0);
+let portfolio=get('portfolio',[]),solPx=get('solPx',0),btcPx=get('btcPx',0),ethPx=get('ethPx',0);
 let watch=get('watch',[]),wallets=get('wallets',[]),journal=get('journal',[]),alerts=get('alerts',[]),insiders=get('insiders',DEF_INS);
 const DEF_KOLS=[['Cented','CyaE1VxvBrahnPWkqm5VsdCvyS2QmNht2UFrKJHga54o'],['theo','Bi4rd5FH5bYEN8scZ7wevxNZyNmKHdaBcvewdPFxYdLt'],['dv','BCagckXeMChUKrHEd6fKFA1uiWDtcmCXMsqaheLiUPJd'],['Cupsey','2fg5QD1eD7rzNNCsvnhmXFm5hqNgwTTG8p7kQ6f3rx6f'],['decu','4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9'],['Marcell','FixmSpsBa7ew26gWdiqpoMAgKRFgbSXFbGAgfMZw67X'],['Jijo','4BdKaxN8G6ka4GYtQQWk4G4dZRUTX2vQH9GcXdBREFUk'],['Tom','CEUA7zVoDRqRYoeHTP58UHU6TR8yvtVbeLrX1dppqoXJ'],['Scharo','4sAUSQFdvWRBxR8UoLBYbw8CcXuwXWxnN8pXa4mtm5nU'],['Goyim','G3gZWqrYkNmYFKYCyfRCNtGuxdyuE2wiYKkZpiZn4WSS']];
 let kols=get('kols',DEF_KOLS);
@@ -547,7 +547,7 @@ function trList(m){
   const r=TRC[trKey(m.id)];if(!r||r.loading)return'<div class="loading">Loading trades…</div>';if(r.err)return'<div class="note">The Solana connection did not answer. Try again in a moment.</div>';if(r.none)return'<div class="note">No token account for this coin. The wallet never held it, or sold everything and closed the account. <a href="https://gmgn.ai/sol/address/'+encodeURIComponent(m.id)+'" target="_blank" rel="noopener">Check on GMGN</a></div>';
   if(!r.list.length)return'<div class="note">No buys or sells found.</div>';
   return`<div class="tbl" style="margin-top:6px"><table><thead><tr><th>When</th><th>Type</th><th style="text-align:right">Paid / got</th><th style="text-align:right">Tokens</th><th style="text-align:right">Mcap then</th><th></th></tr></thead><tbody>${r.list.map(x=>{const mc=x.side==='Buy'||x.side==='Sell'?mcAt(x):null;const sp=WS.sup?Math.abs(x.tok)/WS.sup*100:0;
-    return`<tr><td>${new Date(x.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}<br><small class="mute">${esc(sinceL(x.ts)||ago(Date.now()-x.ts*1000)+' ago')}</small></td><td><span class="pill ${x.side==='Buy'?'g':x.side==='Sell'?'r':'y'}">${x.side}</span></td><td class="num" style="text-align:right">${x.cur?amtTxt(x):'–'}</td><td class="num" style="text-align:right">${sp>=.01?sp.toFixed(2)+'%':Math.abs(x.tok).toLocaleString(undefined,{maximumFractionDigits:0})}</td><td class="num" style="text-align:right">${mc?usd(mc):'–'}</td><td><a href="https://solscan.io/tx/${encodeURIComponent(x.sig)}" target="_blank" rel="noopener">tx</a></td></tr>`}).join('')}</tbody></table></div>${r.total>r.list.length?`<div class="note">Showing first and latest trades (${r.list.length} of ${r.total}${r.more?'+':''}).</div>`:''}<div class="note">Tokens column is % of supply. "Received" means tokens arrived without paying SOL, a sign of insider or bundle distribution. USDC buys are converted to SOL at today's price.</div>`}
+    return`<tr><td>${new Date(x.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}<br><small class="mute">${esc(sinceL(x.ts)||ago(Date.now()-x.ts*1000)+' ago')}</small></td><td><span class="pill ${x.side==='Buy'?'g':x.side==='Sell'?'r':'y'}">${x.side}</span></td><td class="num" style="text-align:right">${x.cur?amtTxt(x):'–'}</td><td class="num" style="text-align:right">${sp>=.01?sp.toFixed(2)+'%':Math.abs(x.tok).toLocaleString(undefined,{maximumFractionDigits:0})}</td><td class="num" style="text-align:right">${mc?usd(mc):'–'}</td><td><a href="https://solscan.io/tx/${encodeURIComponent(x.sig)}" target="_blank" rel="noopener">tx</a></td></tr>`}).join('')}</tbody></table></div>${r.total>r.list.length?`<div class="note">Showing first and latest trades (${r.list.length} of ${r.total}${r.more?'+':''}).</div>`:''}<div class="note">Tokens column is % of supply. "Received" means tokens arrived without paying SOL, a sign of insider or bundle distribution. Buys paid in USDC, WBTC and other quote tokens are valued in dollars at today's prices.</div>`}
 async function walletTrades(mint,owner){const k=mint+':'+owner;if(TRC[k]&&(TRC[k].loading||Date.now()-TRC[k].t<300000))return;const r={t:Date.now(),list:[],loading:1};TRC[k]=r;
   try{let accs=[];try{const ta=await rpc('getTokenAccountsByOwner',[owner,{mint},{encoding:'jsonParsed'}]);accs=(ta?.value||[]).map(x=>x.pubkey)}catch(e){const h=WS?.holders?.find(x=>x.id===owner);accs=h?.acc?[h.acc]:await ataOf(owner,mint)}
     if(!accs.length){r.none=1}else{let sg=[];for(const a of accs){const x=await rpc('getSignaturesForAddress',[a,{limit:100}]);r.more=r.more||(x||[]).length>=100;sg.push(...(x||[]))}
@@ -688,7 +688,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
 
 /* home */
 async function majors(){try{const d=await j('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd&include_24hr_change=true');
-  if(d.solana?.usd){solPx=d.solana.usd;put('solPx',solPx)}
+  if(d.solana?.usd){solPx=d.solana.usd;put('solPx',solPx)}if(d.bitcoin?.usd){btcPx=d.bitcoin.usd;put('btcPx',btcPx)}if(d.ethereum?.usd){ethPx=d.ethereum.usd;put('ethPx',ethPx)}
   $('#majors').innerHTML=[['bitcoin','BTC'],['ethereum','ETH'],['solana','SOL']].map(([k,n])=>`<div class="stat"><span>${n}</span><b class="num">${usd(d[k]?.usd)}</b> ${pct(d[k]?.usd_24h_change)}</div>`).join('')}catch(e){$('#majors').innerHTML=''}}
 async function trending(){try{const d=await j('https://api.coingecko.com/api/v3/search/trending');const c=(d.coins||[]).slice(0,7);
   $('#trending').innerHTML=c.map((x,i)=>{const it=x.item||{};const img=okUrl(it.thumb)?`<img src="${esc(it.thumb)}" alt="" loading="lazy">`:'';return`<div class="li"><span class="dim num" style="width:16px">${i+1}</span><div class="av" style="width:28px;height:28px;border-radius:8px">${img}</div><div class="grow"><b>${esc(it.symbol)}</b> <small>${esc(it.name)}</small></div>${pct(it.data?.price_change_percentage_24h?.usd)}</div>`}).join('')}catch(e){$('#trending').innerHTML='<div class="empty">CoinGecko unavailable right now.</div>'}}
@@ -938,16 +938,19 @@ async function ataOf(owner,mint){if(!window.solanaWeb3)await new Promise((ok,no)
   return['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'].map(pg=>W3.PublicKey.findProgramAddressSync([P(owner).toBytes(),P(pg).toBytes(),P(mint).toBytes()],A)[0].toBase58())}
 const WRC={};const WSOL='So11111111111111111111111111111111111111112';
 const USDC='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',USDT='Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
+const QT={[USDC]:['USDC',()=>1],[USDT]:['USDT',()=>1],'USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB':['USD1',()=>1],'3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh':['WBTC',()=>btcPx],'cbbtcf3aa214zXHbiAZQwf4122FBYbraNdB7NtUkfWAQ':['cbBTC',()=>btcPx],'7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs':['ETH',()=>ethPx]};
 function swapLegs(tx,owner,needSigner){const M=tx.meta,AK=tx.transaction.message.accountKeys,keys=AK.map(k=>k.pubkey||k),ix=keys.indexOf(owner);if(ix<0)return null;const signer=AK[ix].signer!==false;if(needSigner&&!signer)return null;
   const own=arr=>(arr||[]).filter(b=>b.owner===owner);const pre=own(M.preTokenBalances),post=own(M.postTokenBalances);const sum=(arr,m)=>arr.filter(b=>b.mint===m).reduce((t,b)=>t+(+b.uiTokenAmount?.uiAmount||0),0);
-  let dSol=(M.postBalances[ix]-M.preBalances[ix])/1e9;if(ix===0)dSol+=M.fee/1e9;dSol+=sum(post,WSOL)-sum(pre,WSOL);const dUsd=sum(post,USDC)-sum(pre,USDC)+sum(post,USDT)-sum(pre,USDT);
-  const tm=[...new Set([...pre,...post].map(b=>b.mint))].filter(m=>!SKIP.has(m));const legs=[],left={};
-  const cur=signer&&tm.length===1?(Math.abs(dSol)>=0.0005?'SOL':Math.abs(dUsd)>=0.01?'USD':null):null;const q=cur==='SOL'?dSol:cur==='USD'?dUsd:0;
+  let dSol=(M.postBalances[ix]-M.preBalances[ix])/1e9;if(ix===0)dSol+=M.fee/1e9;dSol+=sum(post,WSOL)-sum(pre,WSOL);
+  const all=[...new Set([...pre,...post].map(b=>b.mint))];let qUsd=solPx?dSol*solPx:0,qMain='SOL',qMax=Math.abs(qUsd);
+  for(const m of all)if(QT[m]){const d=sum(post,m)-sum(pre,m);const v=d*(QT[m][1]()||0);qUsd+=v;if(Math.abs(v)>qMax){qMax=Math.abs(v);qMain=QT[m][0]}}
+  const tm=all.filter(m=>!SKIP.has(m)&&!QT[m]);const legs=[],left={};
+  const ok=signer&&tm.length===1&&Math.abs(qUsd)>=0.05;const cur=ok?(qMain==='SOL'?'SOL':qMain):null;
   for(const m of tm){const d=sum(post,m)-sum(pre,m);left[m]=sum(post,m);if(Math.abs(d)<1e-9)continue;
-    const side=d>0?(q<0?'Buy':'Received'):(q>0?'Sell':'Sent');const paid=side==='Buy'||side==='Sell';
-    legs.push({mint:m,tok:d,side,cur:paid?cur:null,sol:paid?(cur==='SOL'?dSol:(solPx?dUsd/solPx:0)):0,usd:paid?(cur==='SOL'?(solPx?dSol*solPx:null):dUsd):null})}
+    const side=d>0?(ok&&qUsd<0?'Buy':'Received'):(ok&&qUsd>0?'Sell':'Sent');const paid=side==='Buy'||side==='Sell';
+    legs.push({mint:m,tok:d,side,cur:paid?cur:null,usd:paid?qUsd:null,sol:paid?(qMain==='SOL'?dSol:(solPx?qUsd/solPx:0)):0})}
   return{legs,left,signer}}
-const amtTxt=x=>x.cur==='USD'?'$'+Math.abs(x.usd).toFixed(Math.abs(x.usd)>=100?0:2)+' USDC':Math.abs(x.sol).toFixed(3)+' SOL';
+const amtTxt=x=>!x.cur||x.cur==='SOL'?Math.abs(x.sol).toFixed(3)+' SOL':'$'+Math.abs(x.usd).toFixed(Math.abs(x.usd)>=100?0:2)+' in '+x.cur;
 
 const heliusKey=()=>(S.rpc||'').match(/helius[^?]*\?.*api-key=([\w-]+)/i)?.[1];
 async function heliusRecent(a,k){const trades=[],last={};let items=[];
