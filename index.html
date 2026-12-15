@@ -810,7 +810,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-coin]');if
   const on=i<0;b.classList.toggle('on',on);b.textContent=(on?'★':'☆')+(b.textContent.includes('My coins')?' My coins':'');cgTabs();toast(on?'Added to My coins':'Removed from My coins');if(CG.tab==='mine')loadMarkets()});
 
 /* coin page (CoinGecko) */
-let curCoin=null;const COIN={days:get('coinDays','7')};
+let curCoin=null;const COIN={days:get('coinDays','7'),src:get('coinSrc','tv')};
 document.addEventListener('click',e=>{if(e.target.closest('[data-coin]'))return;const r=e.target.closest('[data-cgid]');if(!r)return;e.preventDefault();openCoin(r.dataset.cgid)});
 function openCoin(id){curCoin=id;location.hash='coin';loadCoin(id)}
 const fmtN=n=>n==null?'–':Number(n).toLocaleString(undefined,{maximumFractionDigits:0});
@@ -836,13 +836,21 @@ async function loadCoin(id,quiet){const out=$('#coinOut');if(!quiet)out.innerHTM
     ${sig('Max supply',m.max_supply?fmtN(m.max_supply):'No cap')}
    </div>
   </div>
-  <div class="card" style="margin-top:12px"><div class="hd" style="margin:0 0 8px"><h3 style="margin:0">Price chart</h3><div class="chips" id="coinDays">${[['1','1D'],['7','7D'],['30','30D'],['365','1Y']].map(([d,n])=>`<button class="chip${COIN.days===d?' cur':''}" data-cd="${d}">${n}</button>`).join('')}</div></div><div id="coinChart" style="height:260px"><div class="loading">Loading chart…</div></div></div>
+  <div class="card" style="margin-top:12px;padding:10px"><div class="hd" style="margin:0 0 8px;flex-wrap:wrap;gap:8px"><div class="chips" id="coinSrc">${[['tv','Candles · TradingView'],...(sol?[['gmgn','GMGN']]:[]),['line','Line']].map(([k,n])=>`<button class="chip${COIN.src===k?' cur':''}" data-csrc="${k}">${n}</button>`).join('')}</div><div class="chips" id="coinDays" ${COIN.src==='line'?'':'hidden'}>${[['1','1D'],['7','7D'],['30','30D'],['365','1Y']].map(([d,n])=>`<button class="chip${COIN.days===d?' cur':''}" data-cd="${d}">${n}</button>`).join('')}</div></div><div id="coinChart" class="chartBox" style="height:${COIN.src==='line'?'260px':''}"></div><div class="mute" style="font-size:12px;margin-top:6px" id="coinChartNote"></div></div>
   <div class="cols">
    <div class="card"><h3>About ${esc(c.name)}</h3><p style="margin:0;color:var(--ink);opacity:.9">${esc(desc||'No description on CoinGecko.')}</p>${(c.categories||[]).length?`<div class="chips" style="margin-top:10px">${c.categories.filter(Boolean).slice(0,8).map(x=>`<span class="pill n">${esc(x)}</span>`).join('')}</div>`:''}</div>
    <div class="card"><h3>Links</h3><div class="links" style="margin-top:0">${links.map(([u,n])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${c.genesis_date?`<p class="mute" style="font-size:13px">Launched ${esc(c.genesis_date)}</p>`:''}${sol?'<p class="note">This coin has a Solana token: use Token checks for holders, insiders and the verdict.</p>':''}</div>
   </div>`;
   $('#coinDays').querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>{COIN.days=b.dataset.cd;put('coinDays',COIN.days);$('#coinDays').querySelectorAll('[data-cd]').forEach(x=>x.classList.toggle('cur',x===b));coinChart(id)});
-  setTimeout(()=>coinChart(id),1500)}
+  $('#coinSrc').querySelectorAll('[data-csrc]').forEach(b=>b.onclick=()=>{COIN.src=b.dataset.csrc;put('coinSrc',COIN.src);$('#coinSrc').querySelectorAll('[data-csrc]').forEach(x=>x.classList.toggle('cur',x===b));showCoinChart(id,c,sol)});
+  if(COIN.src==='gmgn'&&!sol)COIN.src='tv';showCoinChart(id,c,sol)}
+function tvSym(c){const s2=(c.symbol||'').toUpperCase();return /^(USDT|USDC|DAI|FDUSD|USDE|PYUSD|USD1)$/.test(s2)?`CRYPTO:${s2}USD`:`CRYPTO:${s2}USD`}
+function showCoinChart(id,c,sol){const box=$('#coinChart'),note=$('#coinChartNote');if(!box)return;$('#coinDays').hidden=COIN.src!=='line';
+  if(COIN.src==='line'){box.style.height='260px';box.innerHTML='<div class="loading">Loading chart…</div>';note.textContent='Price line from CoinGecko.';setTimeout(()=>coinChart(id),300);return}
+  box.style.height='';
+  if(COIN.src==='gmgn'&&sol){box.innerHTML=`<iframe class="chartBox" title="${esc(c.name)} chart" src="https://www.gmgn.cc/kline/sol/${encodeURIComponent(sol)}?theme=dark&interval=60"></iframe>`;note.textContent='On-chain candles from GMGN (market cap).';return}
+  const sym=tvSym(c);box.innerHTML=`<iframe class="chartBox" title="${esc(c.name)} TradingView chart" allowtransparency="true" src="https://s.tradingview.com/widgetembed/?symbol=${encodeURIComponent(sym)}&interval=60&theme=dark&style=1&timezone=Asia%2FBahrain&hidesidetoolbar=0&symboledit=1&saveimage=0&withdateranges=1&studies=%5B%5D&locale=en"></iframe>`;
+  note.innerHTML=`Candles by TradingView (${esc(sym)}). Change the symbol or timeframe inside the chart. If it says "invalid symbol", tap Line.`}
 async function coinChart(id,tries=0){const box=$('#coinChart');if(!box)return;let d;try{d=await cgGet(`chart:${id}:${COIN.days}`,`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=${COIN.days}`)}catch(e){if(tries<3&&curCoin===id){box.innerHTML='<div class="loading">CoinGecko is busy, retrying the chart…</div>';setTimeout(()=>coinChart(id,tries+1),6000*(tries+1))}else box.innerHTML='<div class="empty">Chart unavailable right now (CoinGecko free limit). Tap a time frame to retry.</div>';return}
   const pts=(d.prices||[]).filter(p=>p[1]!=null);if(pts.length<2){box.innerHTML='<div class="empty">No chart data.</div>';return}
   const draw=()=>{const W=box.clientWidth||600,H=260,pl=8,pr=64,pt=10,pb=22;const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);const x0=xs[0],x1=xs[xs.length-1],y0=Math.min(...ys),y1=Math.max(...ys),yr=y1-y0||1;
