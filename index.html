@@ -487,7 +487,7 @@ function drawMap(nets,hl,dev,sup,dec,sym){const box=$('#mapBox');if(!box)return;
   const links=[];nets.forEach((n,gi)=>{for(const x of n.nodes||[]){const pct=sup?(x.holdings||0)/10**dec/sup*100:0;const o=M.get(x.id)||{id:x.id,pct,group:-1};o.group=gi;if(!M.has(x.id))M.set(x.id,o)}for(const l of n.links||[])if(M.has(l.source)&&M.has(l.target))links.push([l.source,l.target])});
   if(dev&&M.has(dev))M.get(dev).dev=true;
   const N=[...M.values()].slice(0,60);if(!N.length){box.innerHTML='<div class="empty">No holder data to map.</div>';return}
-  const W=640,H=380,idx=new Map(N.map((n,i)=>[n.id,i]));N.forEach((n,i)=>{n.r=Math.min(46,6+Math.sqrt(Math.max(n.pct,0.01))*8);const a=i*2.399,d=20+i*5;n.x=W/2+Math.cos(a)*d;n.y=H/2+Math.sin(a)*d;n.vx=0;n.vy=0});
+  const W=640,H=380,idx=new Map(N.map((n,i)=>[n.id,i]));N.forEach((n,i)=>{n.r=Math.min(60,8+Math.sqrt(Math.max(n.pct,0.01))*13);const a=i*2.399,d=20+i*5;n.x=W/2+Math.cos(a)*d;n.y=H/2+Math.sin(a)*d;n.vx=0;n.vy=0});
   const L=links.map(([a,b])=>[idx.get(a),idx.get(b)]).filter(([a,b])=>a!=null&&b!=null);
   for(let it=0;it<320;it++){const al=1-it/320;
     for(let i=0;i<N.length;i++)for(let k=i+1;k<N.length;k++){const A=N[i],B=N[k];let dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||.1;const min=A.r+B.r+3;let f=d<min?(min-d)*.5:120/(d*d);if(A.group>=0&&A.group===B.group&&d>min)f-=.004*(d-min);dx/=d;dy/=d;A.vx-=dx*f;A.vy-=dy*f;B.vx+=dx*f;B.vy+=dy*f}
@@ -495,7 +495,8 @@ function drawMap(nets,hl,dev,sup,dec,sym){const box=$('#mapBox');if(!box)return;
     for(const n of N){n.vx+=(W/2-n.x)*.004;n.vy+=(H/2-n.y)*.006;n.x+=n.vx*al;n.y+=n.vy*al;n.vx*=.6;n.vy*=.6;n.x=Math.max(n.r+2,Math.min(W-n.r-2,n.x));n.y=Math.max(n.r+2,Math.min(H-n.r-2,n.y))}}
   const col=n=>n.dev?'#8b7cff':n.group>=0?GCOL[n.group%GCOL.length]:'#3a4452';
   const grpPct=nets.map((n,gi)=>N.filter(x=>x.group===gi).reduce((s,x)=>s+x.pct,0));const linked=grpPct.reduce((a,b)=>a+b,0);
-  box.innerHTML=`<svg id="mapSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Holder map">${L.map(([a,b])=>`<line x1="${N[a].x.toFixed(1)}" y1="${N[a].y.toFixed(1)}" x2="${N[b].x.toFixed(1)}" y2="${N[b].y.toFixed(1)}" stroke="${col(N[a])}" stroke-opacity=".55" stroke-width="1.4"/>`).join('')}
+  let x0=Math.min(...N.map(n=>n.x-n.r)),x1=Math.max(...N.map(n=>n.x+n.r)),y0=Math.min(...N.map(n=>n.y-n.r)),y1=Math.max(...N.map(n=>n.y+n.r));const pad=14;x0-=pad;x1+=pad;y0-=pad;y1+=pad;let bw=x1-x0,bh=y1-y0;const ar=W/H;if(bw/bh<ar){const nw=bh*ar;x0-=(nw-bw)/2;bw=nw}else{const nh=bw/ar;y0-=(nh-bh)/2;bh=nh}
+  box.innerHTML=`<svg id="mapSvg" viewBox="${x0.toFixed(1)} ${y0.toFixed(1)} ${bw.toFixed(1)} ${bh.toFixed(1)}" role="img" aria-label="Holder map">${L.map(([a,b])=>`<line x1="${N[a].x.toFixed(1)}" y1="${N[a].y.toFixed(1)}" x2="${N[b].x.toFixed(1)}" y2="${N[b].y.toFixed(1)}" stroke="${col(N[a])}" stroke-opacity=".55" stroke-width="1.4"/>`).join('')}
     ${N.map((n,i)=>`<g data-mi="${i}"><circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.r.toFixed(1)}" fill="${col(n)}" fill-opacity="${n.group>=0||n.dev?.85:.55}" stroke="${n.insider?'#ff5c6c':'rgba(255,255,255,.18)'}" stroke-width="${n.insider?2:1}"/>${n.r>=15?`<text x="${n.x.toFixed(1)}" y="${(n.y+4).toFixed(1)}" text-anchor="middle" font-size="${n.r>=26?13:10}" font-weight="700" fill="#0b0d10" pointer-events="none">${n.pct>=1?n.pct.toFixed(1):n.pct.toFixed(2)}%</text>`:''}</g>`).join('')}</svg>
     <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;margin-top:8px;color:var(--mute)">${nets.length?nets.map((n,gi)=>`<span><b style="color:${GCOL[gi%GCOL.length]}">●</b> Group ${gi+1}: ${grpPct[gi].toFixed(2)}%</span>`).join(''):''}<span><b style="color:#8b7cff">●</b> Dev</span><span><b style="color:#3a4452">●</b> Not linked</span></div>
     <div class="${linked>15?'down':linked>5?'warn':'up'}" style="font-size:13px;margin-top:6px;font-weight:600">${nets.length?`Linked wallets hold ${linked.toFixed(2)}% of supply together`:'No linked wallet groups found: top holders look independent'}</div>`;
@@ -523,7 +524,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   const KA=rep?.knownAccounts||{};const kaOf=h=>KA[h.owner]||KA[h.address]||null;const PA=new Set((rep?.markets||[]).flatMap(m=>[m.pubkey,m.liquidityA,m.liquidityB,m.liquidityAAccount?.owner,m.liquidityBAccount?.owner]).filter(Boolean));const isPool=h=>{const k=kaOf(h);return PA.has(h.owner)||PA.has(h.address)||(k&&/AMM|LP|POOL|LOCKER/i.test(k.type||''))};
   const allH=rep?.topHolders||[];const realH=allH.filter(h=>!isPool(h));const poolsN=allH.length-realH.length;
   const top10=realH.slice(0,10).reduce((s,h)=>s+(+h.pct||0),0);
-  const dec=rep?.token?.decimals??6,sup=rep?.token?.supply?rep.token.supply/10**dec:0;const devPct=sup&&rep?.creatorBalance!=null?rep.creatorBalance/sup*100:null;
+  const dec=rep?.token?.decimals??6,sup=rep?.token?.supply?rep.token.supply/10**dec:0;let devPct=sup&&rep?.creatorBalance!=null?rep.creatorBalance/sup*100:null;if(devPct!=null&&devPct>100)devPct=rep.creatorBalance/(rep.token.supply||1)*100;if(devPct!=null&&devPct>100)devPct=null;
   const holders=rep?.totalHolders!=null?Math.max(0,rep.totalHolders-poolsN):null;
   const mk=(rep?.markets||[])[0];const onPump=mk&&/pump_fun$/i.test(mk.marketType||'');const lpLock=mk?.lp?.lpLockedPct;
   const devTok=(rep?.creatorTokens||[]).length;
