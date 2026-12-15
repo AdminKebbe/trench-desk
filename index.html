@@ -29,6 +29,10 @@ h2{font-size:20px}h3{font-size:14px;font-weight:600}
 .search{flex:1;position:relative;max-width:560px}
 .search input{width:100%;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);padding:0 12px 0 36px;font:16px Inter,sans-serif}
 .search input:focus{outline:none;border-color:var(--acc)}
+.sres{position:absolute;top:46px;left:0;right:0;z-index:60;background:var(--bg1,#12161c);border:1px solid var(--line);border-radius:12px;max-height:70vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:6px}
+.sres .sh{font-size:11px;font-weight:700;color:var(--mute);padding:8px 8px 4px;text-transform:uppercase;letter-spacing:.04em}
+.sres .si{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;cursor:pointer}.sres .si:hover,.sres .si.on{background:var(--hover)}
+.sres .si img,.sres .si .av{width:28px;height:28px;border-radius:50%;flex:none;object-fit:cover}
 .search svg{position:absolute;left:11px;top:11px;width:18px;height:18px;color:var(--mute)}
 .ses{display:flex;gap:6px;flex:none}
 .sp{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:99px;background:var(--bg2);border:1px solid var(--line);font-size:12px;font-weight:600;white-space:nowrap}
@@ -173,7 +177,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 <body>
 <header class="top"><div class="topin">
   <a class="logo" href="#home"><i>TD</i><span>Trench desk</span></a>
-  <form class="search" id="gSearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gAddr" placeholder="Paste token address (CA)" autocomplete="off" spellcheck="false"></form>
+  <form class="search" id="gSearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><div id="gRes" class="sres" hidden></div><input id="gAddr" placeholder="Search name, ticker or paste CA" autocomplete="off" spellcheck="false"></form>
   <div class="ses" id="sesPills"></div>
   <button class="chip" id="autoBtn" title="Turn auto-refresh on or off" style="flex:none"></button>
   <div id="clock"></div>
@@ -441,7 +445,30 @@ function toggleWatch(a,sym){const i=watch.findIndex(w=>w.addr===a);if(i>=0){watc
 document.addEventListener('click',e=>{const st=e.target.closest('[data-star]');if(st){e.preventDefault();e.stopPropagation();toggleWatch(st.dataset.star,st.dataset.sym);return}
   if(e.target.closest('[data-stop]'))return;const a=e.target.closest('[data-a]');if(a){e.preventDefault();openToken(a.dataset.a)}});
 function openToken(a){$('#gAddr').value=a;location.hash='token';lookup(a)}
-$('#gSearch').onsubmit=e=>{e.preventDefault();const a=$('#gAddr').value.trim();if(!isAddr(a)){toast('Paste a Solana token address');return}openToken(a);$('#gAddr').blur()};
+const GS={q:'',items:[],i:-1};
+function gClose(){$('#gRes').hidden=true;GS.i=-1}
+function gPick(it){gClose();$('#gAddr').blur();if(it.t==='tok')openToken(it.a);else{$('#gAddr').value='';openCoin(it.a)}}
+function gRender(){const box=$('#gRes');const it=GS.items;if(!GS.q){gClose();return}box.hidden=false;
+  if(GS.busy&&!it.length){box.innerHTML='<div class="sh">Searching…</div>';return}
+  if(!it.length){box.innerHTML='<div class="sh">No matches. Try the full name or paste the contract address.</div>';return}
+  let last='';box.innerHTML=it.map((x,i)=>{const h=x.t!==last?`<div class="sh">${x.t==='tok'?'Solana tokens':'Coins (CoinGecko)'}</div>`:'';last=x.t;
+    return h+`<div class="si${GS.i===i?' on':''}" data-gi="${i}">${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`:`<div class="av" style="background:${HUES[i%HUES.length]};display:grid;place-items:center;font-weight:700">${esc((x.sym||'?').slice(0,1))}</div>`}<div class="grow" style="min-width:0"><b>${esc(x.sym)}</b> <span class="mute" style="font-size:12px">${esc(x.name||'')}</span>${x.plat?` <span class="pill n">${esc(x.plat)}</span>`:''}<br><small class="mute">${x.t==='tok'?`${esc(short(x.a))} · ${x.age?ago(x.age)+' old':''}`:x.rank?'Rank #'+x.rank:''}</small></div><div style="text-align:right;flex:none">${x.mc!=null?`<b class="num">${usd(x.mc)}</b><br><small class="mute">${x.t==='tok'?'mcap · liq '+usd(x.liq):''}</small>`:''}</div></div>`}).join('');
+  box.querySelectorAll('[data-gi]').forEach(el=>el.onmousedown=e=>{e.preventDefault();gPick(GS.items[+el.dataset.gi])})}
+async function gSearch(q){GS.q=q;GS.busy=1;GS.items=[];gRender();
+  const [ds,cg]=await Promise.all([j('https://api.dexscreener.com/latest/dex/search?q='+encodeURIComponent(q)).catch(()=>null),cgGet('srch:'+q.toLowerCase(),'https://api.coingecko.com/api/v3/search?query='+encodeURIComponent(q)).catch(()=>null)]);
+  if(GS.q!==q)return;const seen=new Map();
+  for(const p of(ds?.pairs||[])){if(p.chainId!=='solana')continue;const a=p.baseToken?.address;if(!a||SKIP.has(a))continue;const cur=seen.get(a);if(cur&&(cur.liquidity?.usd||0)>=(p.liquidity?.usd||0))continue;seen.set(a,p)}
+  const ql=q.toLowerCase().replace(/^\$/,'');
+  const toks=[...seen.values()].map(p=>({t:'tok',a:p.baseToken.address,sym:p.baseToken.symbol,name:p.baseToken.name,img:p.info?.imageUrl,mc:mcOf(p),liq:p.liquidity?.usd||0,age:p.pairCreatedAt?Date.now()-p.pairCreatedAt:0,plat:platOf(p),ex:(p.baseToken.symbol||'').toLowerCase()===ql}))
+    .sort((a,b)=>(b.ex-a.ex)||(b.liq-a.liq)).slice(0,8);
+  const coins=(cg?.coins||[]).slice(0,5).map(c=>({t:'coin',a:c.id,sym:c.symbol,name:c.name,img:c.thumb,rank:c.market_cap_rank,mc:null}));
+  GS.busy=0;GS.items=[...toks,...coins];GS.i=-1;gRender()}
+function platOf(p){try{return platformOf(p)}catch(e){return''}}
+$('#gAddr').addEventListener('input',e=>{const q=e.target.value.trim();clearTimeout(GS.t);if(!q||isAddr(q)){GS.q='';gClose();return}if(q.length<2)return;GS.t=setTimeout(()=>gSearch(q),350)});
+$('#gAddr').addEventListener('keydown',e=>{if($('#gRes').hidden||!GS.items.length)return;if(e.key==='ArrowDown'){e.preventDefault();GS.i=Math.min(GS.items.length-1,GS.i+1);gRender()}else if(e.key==='ArrowUp'){e.preventDefault();GS.i=Math.max(0,GS.i-1);gRender()}else if(e.key==='Escape')gClose()});
+$('#gAddr').addEventListener('blur',()=>setTimeout(gClose,150));$('#gAddr').addEventListener('focus',()=>{if(GS.q&&GS.items.length)gRender()});
+$('#gSearch').onsubmit=e=>{e.preventDefault();const a=$('#gAddr').value.trim();if(!a)return;if(isAddr(a)){gClose();openToken(a);$('#gAddr').blur();return}
+  if(GS.items.length&&GS.q===a){gPick(GS.items[Math.max(0,GS.i)]);return}gSearch(a).then(()=>{if(GS.items.length===1)gPick(GS.items[0])})};
 
 /* tweet embed */
 function tweetIdFrom(url){const m=String(url||'').match(/(?:twitter|x)\.com\/[^/]+\/status(?:es)?\/(\d+)/i);return m?m[1]:null}
@@ -557,8 +584,8 @@ function trList(m){
   if(!r.list.length)return'<div class="note">No buys or sells found.</div>';
   return`<div class="tbl" style="margin-top:6px"><table><thead><tr><th>When</th><th>Type</th><th style="text-align:right">Paid / got</th><th style="text-align:right">Tokens</th><th style="text-align:right">Mcap then</th><th>From / to</th><th></th></tr></thead><tbody>${(()=>{const D=devSetOf(WS);return r.list.map(x=>{const mc=x.side==='Buy'||x.side==='Sell'?mcAt(x):null;const sp=WS.sup?Math.abs(x.tok)/WS.sup*100:0;
     return`<tr><td>${new Date(x.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}<br><small class="mute">${esc(sinceL(x.ts)||ago(Date.now()-x.ts*1000)+' ago')}</small></td><td><span class="pill ${x.side==='Buy'?'g':x.side==='Sell'?'r':'y'}">${x.side}</span></td><td class="num" style="text-align:right">${x.cur?amtTxt(x):'–'}</td><td class="num" style="text-align:right">${fmtTok(x.tok)}<br><small class="mute">${sp>=.001?sp.toFixed(sp>=.1?2:3)+'%':''}</small></td><td class="num" style="text-align:right">${mc?usd(mc):'–'}</td><td>${x.side==='Received'||x.side==='Sent'?(x.side==='Received'?'<small class="mute">from</small> ':'<small class="mute">to</small> ')+peerTag(x.peer,D):'<small class="mute">pool</small>'}</td><td><a href="https://solscan.io/tx/${encodeURIComponent(x.sig)}" target="_blank" rel="noopener">tx</a></td></tr>`}).join('')})()}</tbody></table></div>${r.total>r.list.length?`<div class="note">Showing first and latest trades (${r.list.length} of ${r.total}${r.more?'+':''}).</div>`:''}<div class="note">Tokens shows the amount and % of supply. "Received" means tokens arrived without paying, often from the dev or a bundle wallet; DEV / Dev wallet marks where they came from. Buys paid in USDC, WBTC and other quote tokens are valued in dollars at today's prices.</div>`}
-async function walletTrades(mint,owner){const k=mint+':'+owner;if(TRC[k]&&(TRC[k].loading||Date.now()-TRC[k].t<300000))return;const r={t:Date.now(),list:[],loading:1};TRC[k]=r;
-  try{let accs=[];try{const ta=await rpc('getTokenAccountsByOwner',[owner,{mint},{encoding:'jsonParsed'}]);accs=(ta?.value||[]).map(x=>x.pubkey)}catch(e){const h=WS?.holders?.find(x=>x.id===owner);accs=h?.acc?[h.acc]:await ataOf(owner,mint)}
+async function walletTrades(mint,owner){const k=mint+':'+owner;if(TRC[k]&&(TRC[k].loading||Date.now()-TRC[k].t<(S.rpc?300000:900000)))return;const r={t:Date.now(),list:[],loading:1};TRC[k]=r;
+  try{let accs=[];try{if(!S.rpc)throw 0;const ta=await rpc('getTokenAccountsByOwner',[owner,{mint},{encoding:'jsonParsed'}]);accs=(ta?.value||[]).map(x=>x.pubkey)}catch(e){const h=WS?.holders?.find(x=>x.id===owner);accs=h?.acc?[h.acc]:await ataOf(owner,mint)}
     if(!accs.length){r.none=1}else{let sg=[];for(const a of accs){const x=await rpc('getSignaturesForAddress',[a,{limit:100}]);r.more=r.more||(x||[]).length>=100;sg.push(...(x||[]))}
       if(!sg.length)r.none=1;sg=[...new Map(sg.filter(x=>!x.err).map(x=>[x.signature,x])).values()].sort((a,b)=>(a.blockTime||0)-(b.blockTime||0));r.total=sg.length;
       const pick=sg.length>14?[...sg.slice(0,7),...sg.slice(-7)]:sg;const W='So11111111111111111111111111111111111111112';
@@ -584,7 +611,7 @@ function renderWal(){const W=WS;if(!W||curTok!==W.addr||!$('#holdBox'))return;co
     (list.length?`<div class="wscroll">${list.map(wRow).join('')}</div>`:W.nets!==null?`<div class="empty ${W.filter==='all'?'up':''}">${W.filter==='all'?'No insider, sniper, bot or famous wallets found in the top holders.':'None in this group.'}</div>`:'')+
     ((W.nets||[]).length?`<div class="${linked>15?'down':linked>5?'warn':'up'}" style="font-size:13px;margin-top:8px;font-weight:600">${W.nets.length} linked group${W.nets.length>1?'s':''} hold ${linked.toFixed(2)}% together</div>`:'')}
 async function scanWallets(W){const note=$('#scanNote');if(!note)return;
-  const C=scanWallets.c||(scanWallets.c={});if(C[W.addr]&&Date.now()-C[W.addr]<300000){note.textContent='Sniper and bot tags checked in the last 5 minutes.';return}
+  const C=scanWallets.c||(scanWallets.c={});if(C[W.addr]&&Date.now()-C[W.addr]<(S.rpc?300000:900000)){note.textContent='Sniper and bot tags checked in the last 5 minutes.';return}
   const todo=W.holders.filter(h=>!h.pool).slice(0,20);let done=0;note.textContent=`Checking ${todo.length} wallets for snipers and bots…`;
   const one=async h=>{const t={};try{
       if(W.launch&&h.acc){const s=await rpc('getSignaturesForAddress',[h.acc,{limit:1000}]);if(s?.length&&s.length<1000){const f=s[s.length-1].blockTime;if(f){const d=f-W.launch;if(d>=-3&&d<=15&&h.id!==W.dev){t.sniper=1;t.note=`First buy ${Math.max(0,Math.round(d))}s after launch`}}}}
@@ -991,7 +1018,7 @@ async function walDetail(a,force){const box=$('#walDetail');walSel=a;const w=wal
   $('#walDetailHd').innerHTML=`${esc(w?.name||kolOf(a)||'Wallet')} <span class="addr mute" style="font-size:12px">${esc(short(a))}</span>`;
   if(force)delete WRC[a];box.innerHTML='<div class="loading">Reading this wallet\'s recent transactions… (10–20s)</div>';
   let bal=null,R,full=null;try{[bal,R]=await Promise.all([rpc('getBalance',[a]).then(x=>x.value/1e9).catch(()=>null),walletRecent(a,100)])}catch(e){if(walSel===a)box.innerHTML='<div class="empty">The Solana connection is busy. Tap ⟳ to try again.</div>';return}
-  try{const progs=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];full={};for(const pg of progs){const r=await rpc('getTokenAccountsByOwner',[a,{programId:pg},{encoding:'jsonParsed'}]);for(const v of r?.value||[]){const i=v.account?.data?.parsed?.info;const amt=+i?.tokenAmount?.uiAmount||0;if(amt>0&&!SKIP.has(i.mint))full[i.mint]=(full[i.mint]||0)+amt}}}catch(e){full=null}
+  try{if(!S.rpc)throw 0;const progs=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];full={};for(const pg of progs){const r=await rpc('getTokenAccountsByOwner',[a,{programId:pg},{encoding:'jsonParsed'}]);for(const v of r?.value||[]){const i=v.account?.data?.parsed?.info;const amt=+i?.tokenAmount?.uiAmount||0;if(amt>0&&!SKIP.has(i.mint))full[i.mint]=(full[i.mint]||0)+amt}}}catch(e){full=null}
   if(walSel!==a)return;
   const held=full||Object.fromEntries(Object.entries(R.last).filter(([m,x])=>x.bal>0).map(([m,x])=>[m,x.bal]));
   const mints=[...new Set([...Object.keys(held),...R.trades.map(t=>t.mint)])].slice(0,90);const P=mints.length?await dsTokens(mints):{};if(walSel!==a)return;
