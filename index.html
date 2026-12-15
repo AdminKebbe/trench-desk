@@ -518,8 +518,9 @@ function drawMap(nets,hl,dev,sup,dec,sym){const box=$('#mapBox');if(!box)return;
 async function loadInsiders(addr,sym,sup,dec,dev,hl){let g;
   const C=loadInsiders.c||(loadInsiders.c={});try{if(C[addr]&&Date.now()-C[addr].t<120000)g=C[addr].g;else{g=await j(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(addr)}/insiders/graph`,{},12000);C[addr]={t:Date.now(),g}}}catch(e){g=null}
   if(curTok!==addr||!$('#insBox'))return;const nets=(Array.isArray(g)?g:[]).filter(n=>(n.nodes||[]).length);drawMap(nets,hl||[],dev,sup,dec,sym);
-  if(WS?.addr===addr){WS.nets=g==null?false:nets;renderWal();scanWallets(WS)}}
+  if(WS?.addr===addr){WS.nets=g==null?false:nets;renderWal();scanWallets(WS);autoTrades(WS)}}
 let WS=null;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-trades]');if(!b||!WS)return;const id=b.dataset.trades;if(WS.open.has(id))WS.open.delete(id);else{WS.open.add(id);if(S.rpc)walletTrades(WS.addr,id)}renderWal()});
 const kolOf=a=>{const k=kols.find(x=>x[1]===a);return k?k[0]:null};
 function walInfo(){const W=WS,M=new Map();const add=(id,o)=>{if(!id)return;const m=M.get(id)||{id,pct:0,tags:new Set(),group:-1};for(const k in o){if(k==='tags')o.tags.forEach(t=>m.tags.add(t));else if(o[k]!=null)m[k]=o[k]}M.set(id,m)};
   for(const h of W.holders)add(h.id,{pct:h.pct,acc:h.acc,pool:h.pool,poolName:h.poolName,holder:true,tags:h.insider?['insider']:[]});
@@ -532,7 +533,36 @@ const TAGL={dev:['Dev','p'],funder:['Funder','y'],devlink:['Linked to dev','p'],
 function tagHtml(m){const out=[];if(m.pool)out.push(`<span class="pill n">${esc(m.poolName||'Pool')}</span>`);if(m.group>=0)out.push(`<span class="pill y">Group ${m.group+1}</span>`);
   for(const k of ['dev','famous','sniper','bot','insider','funder','devlink','fresh','rugger','tracked'])if(m.tags.has(k)){const[l,c]=TAGL[k];out.push(`<span class="pill ${c}">${k==='famous'?'⭐ '+esc(kolOf(m.id)):k==='tracked'?'Tracked: '+esc(wallets.find(w=>w.addr===m.id)?.name||'yes'):l}</span>`)}
   return out.join('')}
-function wRow(m){return`<div class="wrow"><div class="grow" style="min-width:0"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">${esc(short(m.id))}</a><div class="tags">${tagHtml(m)}</div>${m.note?`<small class="mute">${esc(m.note)}</small>`:''}</div><span class="num pc">${m.pct>0?(m.pct>=1?m.pct.toFixed(2):m.pct.toFixed(3))+'%':'<span class="dim">0%</span>'}</span>${m.pool?'':trackBtn(m.id,WS.sym+(m.tags.has('dev')?' dev':m.tags.has('famous')?' '+kolOf(m.id):m.tags.has('sniper')?' sniper':m.tags.has('insider')?' insider':' holder'))}</div>`}
+function wRow(m){const open=WS.open?.has(m.id);return`<div class="wrow" style="flex-wrap:wrap"><div class="grow" style="min-width:0"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">${esc(short(m.id))}</a><div class="tags">${tagHtml(m)}</div>${m.note?`<small class="mute">${esc(m.note)}</small>`:''}${m.pool?'':`<div class="trs">${trSummary(m)}</div>`}</div><span class="num pc">${m.pct>0?(m.pct>=1?m.pct.toFixed(2):m.pct.toFixed(3))+'%':'<span class="dim">0%</span>'}</span>${m.pool?'':`<button class="x" data-trades="${esc(m.id)}" title="When they bought and for how much">${open?'Hide':'Trades'}</button>`}${m.pool?'':trackBtn(m.id,WS.sym+(m.tags.has('dev')?' dev':m.tags.has('famous')?' '+kolOf(m.id):m.tags.has('sniper')?' sniper':m.tags.has('insider')?' insider':' holder'))}${open?`<div style="flex-basis:100%">${trList(m)}</div>`:''}</div>`}
+const TRC={};const trKey=id=>WS.addr+':'+id;
+const mcAt=(sol,tok)=>tok&&WS.sup&&solPx?Math.abs(sol)/Math.abs(tok)*WS.sup*solPx:null;
+const sinceL=ts=>WS.launch&&ts?(ts-WS.launch<0?'before pair':ts-WS.launch<120?Math.round(ts-WS.launch)+'s after launch':ago((ts-WS.launch)*1000)+' after launch'):'';
+function trSummary(m){if(!S.rpc)return'';const r=TRC[trKey(m.id)];if(!r)return m.tags.size&&!m.pool?'<small class="dim">Loading trades…</small>':'';if(r.loading)return'<small class="dim">Loading trades…</small>';if(r.err)return'<small class="dim">Trades unavailable</small>';
+  if(r.none)return'<small class="mute">No token account: never bought, or sold out and closed it</small>';
+  const L=r.list,buys=L.filter(x=>x.side==='Buy'),sells=L.filter(x=>x.side==='Sell'),recv=L.filter(x=>x.side==='Received');const b=buys.reduce((s,x)=>s+Math.abs(x.sol),0),sl=sells.reduce((s,x)=>s+Math.abs(x.sol),0);const f=L[0];
+  const avg=buys.length?mcAt(b,buys.reduce((s,x)=>s+x.tok,0)):null;
+  return`<small>${f?`First in ${esc(sinceL(f.ts)||ago(Date.now()-f.ts*1000)+' ago')} · `:''}${buys.length?`<span class="up">Bought ${b.toFixed(2)} SOL</span>${avg?` @ ~${usd(avg)} mcap`:''}`:'<span class="mute">No buys</span>'}${sells.length?` · <span class="down">Sold ${sl.toFixed(2)} SOL</span>`:''}${recv.length?` · <span class="warn">Got tokens for free ×${recv.length}</span>`:''}${r.more?' <span class="dim">(latest 100 txs)</span>':''}</small>`}
+function trList(m){if(!S.rpc)return'<div class="note">Add your RPC link in More → Your rules to see this wallet\'s buys and sells here. Meanwhile: <a href="https://gmgn.ai/sol/address/'+encodeURIComponent(m.id)+'" target="_blank" rel="noopener">open on GMGN</a>.</div>';
+  const r=TRC[trKey(m.id)];if(!r||r.loading)return'<div class="loading">Loading trades…</div>';if(r.err)return'<div class="note">Your RPC did not answer. Try again in a moment.</div>';if(r.none)return'<div class="note">No token account for this coin. The wallet never held it, or sold everything and closed the account. <a href="https://gmgn.ai/sol/address/'+encodeURIComponent(m.id)+'" target="_blank" rel="noopener">Check on GMGN</a></div>';
+  if(!r.list.length)return'<div class="note">No buys or sells found.</div>';
+  return`<div class="tbl" style="margin-top:6px"><table><thead><tr><th>When</th><th>Type</th><th style="text-align:right">SOL</th><th style="text-align:right">Tokens</th><th style="text-align:right">Mcap then</th><th></th></tr></thead><tbody>${r.list.map(x=>{const mc=x.side==='Buy'||x.side==='Sell'?mcAt(x.sol,x.tok):null;const sp=WS.sup?Math.abs(x.tok)/WS.sup*100:0;
+    return`<tr><td>${new Date(x.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}<br><small class="mute">${esc(sinceL(x.ts)||ago(Date.now()-x.ts*1000)+' ago')}</small></td><td><span class="pill ${x.side==='Buy'?'g':x.side==='Sell'?'r':'y'}">${x.side}</span></td><td class="num" style="text-align:right">${x.sol?Math.abs(x.sol).toFixed(3):'–'}</td><td class="num" style="text-align:right">${sp>=.01?sp.toFixed(2)+'%':Math.abs(x.tok).toLocaleString(undefined,{maximumFractionDigits:0})}</td><td class="num" style="text-align:right">${mc?usd(mc):'–'}</td><td><a href="https://solscan.io/tx/${encodeURIComponent(x.sig)}" target="_blank" rel="noopener">tx</a></td></tr>`}).join('')}</tbody></table></div>${r.total>r.list.length?`<div class="note">Showing first and latest trades (${r.list.length} of ${r.total}${r.more?'+':''}).</div>`:''}<div class="note">Tokens column is % of supply. "Received" means tokens arrived without paying SOL, a sign of insider or bundle distribution. Mcap uses today's SOL price.</div>`}
+async function walletTrades(mint,owner){const k=mint+':'+owner;if(TRC[k]&&(TRC[k].loading||Date.now()-TRC[k].t<300000))return;const r={t:Date.now(),list:[],loading:1};TRC[k]=r;
+  try{const ta=await rpc('getTokenAccountsByOwner',[owner,{mint},{encoding:'jsonParsed'}]);const accs=(ta?.value||[]).map(x=>x.pubkey);
+    if(!accs.length){r.none=1}else{let sg=[];for(const a of accs){const x=await rpc('getSignaturesForAddress',[a,{limit:100}]);r.more=r.more||(x||[]).length>=100;sg.push(...(x||[]))}
+      sg=[...new Map(sg.filter(x=>!x.err).map(x=>[x.signature,x])).values()].sort((a,b)=>(a.blockTime||0)-(b.blockTime||0));r.total=sg.length;
+      const pick=sg.length>14?[...sg.slice(0,7),...sg.slice(-7)]:sg;const W='So11111111111111111111111111111111111111112';
+      const q=pick.map((x,i)=>[x,i]);const res=[];await Promise.all([0,1,2].map(async()=>{while(q.length){const[x,i]=q.shift();try{const tx=await rpc('getTransaction',[x.signature,{maxSupportedTransactionVersion:0,encoding:'jsonParsed'}]);if(!tx?.meta)continue;const M=tx.meta;
+        const tb=(arr,mt)=>(arr||[]).filter(b=>b.mint===mt&&b.owner===owner).reduce((s,b)=>s+(+b.uiTokenAmount?.uiAmount||0),0);
+        const dTok=tb(M.postTokenBalances,mint)-tb(M.preTokenBalances,mint);const keys=tx.transaction.message.accountKeys.map(k=>k.pubkey||k);const ix=keys.indexOf(owner);
+        let dSol=ix>=0?(M.postBalances[ix]-M.preBalances[ix])/1e9:0;if(ix===0)dSol+=M.fee/1e9;dSol+=tb(M.postTokenBalances,W)-tb(M.preTokenBalances,W);
+        if(Math.abs(dTok)<1e-9)continue;const paid=Math.abs(dSol)>=0.0005;
+        res[i]={ts:tx.blockTime||x.blockTime,sig:x.signature,tok:dTok,sol:paid?dSol:0,side:dTok>0?(paid&&dSol<0?'Buy':'Received'):(paid&&dSol>0?'Sell':'Sent')}}catch(e){}}}));
+      r.list=res.filter(Boolean)}}catch(e){r.err=1}
+  delete r.loading;r.t=Date.now();renderWal()}
+function autoTrades(W){if(!S.rpc)return;const M=walInfo();const role=['dev','funder','devlink','insider','sniper','bot','famous','fresh'];
+  const ids=[...M.values()].filter(m=>!m.pool&&role.some(r=>m.tags.has(r))).sort((a,b)=>b.pct-a.pct).slice(0,15).map(m=>m.id);
+  (async()=>{for(const id of ids){if(WS!==W||curTok!==W.addr)return;await walletTrades(W.addr,id)}})()}
 const INSF=[['all','All'],['dev','Dev'],['funder','Funders'],['insider','Insiders'],['sniper','Snipers'],['bot','Bots'],['famous','⭐ Famous']];
 function renderWal(){const W=WS;if(!W||curTok!==W.addr||!$('#holdBox'))return;const M=walInfo();
   const hs=[...M.values()].filter(m=>m.holder).sort((a,b)=>b.pct-a.pct).slice(0,20);
@@ -652,7 +682,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
   $('#tokRefresh').onclick=()=>lookup(addr,true);
-  {const prev=WS&&WS.addr===addr?WS:null;WS={addr,sym,sup,dec,dev:rep?.creator||null,launch:p?.pairCreatedAt?p.pairCreatedAt/1000:null,filter:prev?.filter||'all',nets:prev?.nets||null,tags:prev?.tags||{},holders:allH.slice(0,40).map(h=>{const k=kaOf(h);return{id:h.owner||h.address,acc:h.address,pct:+h.pct||0,pool:isPool(h),poolName:isPool(h)?(k?.name||'Pool'):'',insider:!!h.insider}})};renderWal()}
+  {const prev=WS&&WS.addr===addr?WS:null;WS={open:prev?.open||new Set(),addr,sym,sup,dec,dev:rep?.creator||null,launch:p?.pairCreatedAt?p.pairCreatedAt/1000:null,filter:prev?.filter||'all',nets:prev?.nets||null,tags:prev?.tags||{},holders:allH.slice(0,40).map(h=>{const k=kaOf(h);return{id:h.owner||h.address,acc:h.address,pct:+h.pct||0,pool:isPool(h),poolName:isPool(h)?(k?.name||'Pool'):'',insider:!!h.insider}})};renderWal()}
   loadInsiders(addr,sym,sup,dec,rep?.creator,WS.holders);
   $('#followBtn')&&($('#followBtn').onclick=()=>{followDev(rep.creator,sym);lookup(addr,true)});
   $('#flagBtn')&&($('#flagBtn').onclick=()=>{flagDev(rep.creator,{mint:addr,sym,why:'flagged by you',manual:true,t:Date.now()});toast('Dev added to your rugger list');lookup(addr)});
