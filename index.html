@@ -176,10 +176,11 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 <section data-v="trenches">
   <div class="hd"><h2>Trenches</h2><div class="row" style="display:flex;gap:8px;align-items:center"><span class="mute" id="scanTime" style="font-size:12px"></span><button class="g" id="scanBtn">Refresh</button></div></div>
   <div class="chips" id="rangeChips" style="margin-bottom:8px"></div>
+  <div class="chips" id="srcChips" style="margin-bottom:8px"></div>
   <div class="chips" id="stageChips" style="margin-bottom:8px"></div>
   <div class="chips" id="sortChips" style="margin-bottom:12px"></div>
   <div class="rows" id="scanOut"><div class="empty">Loading…</div></div>
-  <p class="note">Source: new Solana tokens that paid DexScreener for a profile or boost (DEX paid). <b>Curve</b> means the token is still on the Pump.fun bonding curve, where Pump.fun holds the liquidity, so DexScreener shows none. Graduated tokens with no liquidity at all are hidden. DEX paid is marketing, not safety: tap a token to check it before buying.</p>
+  <p class="note">Sources: new Solana pools from GeckoTerminal (paid or not) and tokens that paid DexScreener for a profile or boost (marked DEX paid). <b>Curve</b> means the token is still on the Pump.fun bonding curve, where Pump.fun holds the liquidity, so DexScreener shows none. Graduated tokens with no liquidity at all are hidden. DEX paid is marketing, not safety: tap a token to check it before buying.</p>
 </section>
 
 <section data-v="token">
@@ -342,9 +343,9 @@ const botPill=l=>`<span class="pill ${l==='High'?'r':l==='Med'?'y':'g'}">Bots ${
 function bsBar(h){const b=h?.buys||0,s=h?.sells||0,t=b+s;const w=t?Math.round(b/t*100):50;return`<div class="bsn num"><span class="up">${b}</span><span class="down">${s}</span></div><div class="bs"><i style="width:${w}%"></i></div>`}
 
 const RH='<div class="rh"><span>Token</span><span class="r">Age</span><span class="r">Mcap</span><span class="r">Liq</span><span class="r">Vol 24h</span><span class="r">1h</span><span>Buys / sells 1h</span><span>Bots</span><span></span></div>';
-function tokenRow(p,{ch='h1'}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
+function tokenRow(p,{ch='h1',paid=null}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
   return`<div class="tr" data-a="${esc(a)}">
-   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)}</b><small>${esc(p.baseToken.name)}</small></div></div>
+   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small></div></div>
    <div class="c-age r num mute">${age}</div>
    <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
    <div class="c-liq r num">${liqTxt(p)}</div>
@@ -509,24 +510,30 @@ function renderNews(){$('#newsTabs').innerHTML=Object.keys(REG).map(k=>`<button 
 function recapNews(){const from=lastVisit?Math.max(lastVisit,Date.now()-3*864e5):Date.now()-864e5;const l=news.filter(n=>n.t>from).slice(0,6);$('#recapNews').innerHTML=newsItems(l.length?l:news.slice(0,6))}
 
 /* trenches */
-const scan={loaded:false,busy:false,rows:[],sort:'new',stage:get('stage','all')};
+const scan={loaded:false,busy:false,rows:[],sort:'new',stage:get('stage','all'),src:get('src','all'),paid:new Set()};
+const SRCS=[['all','All tokens'],['paid','DEX paid'],['free','Not paid']];
 const STAGES=[['all','All'],['curve','Bonding curve'],['grad','Graduated, liq 5K+']];
 const RANGES=[['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
 const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['liq','Liquidity'],['ch','1h change'],['buys','Most buys']];
 function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button class="chip${S.min===a&&S.max===b?' cur':''}" data-r="${a},${b}">${n}</button>`).join('')+(RANGES.some(r=>r[1]===S.min&&r[2]===S.max)?'':`<button class="chip cur">${usd(S.min)}–${usd(S.max)}</button>`);
+  $('#srcChips').innerHTML=SRCS.map(([k,n])=>`<button class="chip${scan.src===k?' cur':''}" data-src="${k}">${n}</button>`).join('');
+  $('#srcChips').querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{scan.src=b.dataset.src;put('src',scan.src);renderChips();renderScan()});
   $('#stageChips').innerHTML=STAGES.map(([k,n])=>`<button class="chip${scan.stage===k?' cur':''}" data-g="${k}">${n}</button>`).join('');
   $('#stageChips').querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{scan.stage=b.dataset.g;put('stage',scan.stage);renderChips();renderScan()});
   $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('');
   $('#rangeChips').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.r.split(',').map(Number);S.min=a;S.max=c;put('settings',S);fillSettings();renderChips();renderScan()});
   $('#sortChips').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{scan.sort=b.dataset.s;renderChips();renderScan()})}
 function renderScan(){const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
-  const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
-  $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p)).join(''):`<div class="empty">No fresh DEX-paid tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
+  const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;const pd=scan.paid.has(p.baseToken.address);if(scan.src==='paid'&&!pd)return false;if(scan.src==='free'&&pd)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
+  $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p,{paid:scan.paid.has(p.baseToken.address)})).join(''):`<div class="empty">No fresh tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
 async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
-  try{const [prof,latest,top]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[])]);
-   const addrs=[...prof,...latest,...top].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);const m=await dsTokens(addrs.slice(0,120));scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderScan();
-   $('#scanTime').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
-  catch(e){$('#scanOut').innerHTML='<div class="empty">DexScreener unavailable right now.</div>'}finally{scan.busy=false}}
+  try{const gt=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
+   const [prof,latest,top,...gpages]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),gt(1),gt(2),gt(3),gt(4),gt(5)]);
+   const paidA=[...prof,...latest,...top].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);scan.paid=new Set(paidA);
+   const freeA=gpages.flat().filter(a=>isAddr(a)&&!SKIP.has(a));
+   const m=await dsTokens([...paidA.slice(0,120),...freeA.slice(0,120)]);scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderScan();
+   $('#scanTime').textContent=`Updated ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${scan.rows.length} tokens checked`}
+  catch(e){$('#scanOut').innerHTML='<div class="empty">Token data unavailable right now.</div>'}finally{scan.busy=false}}
 $('#scanBtn').onclick=scanNow;
 
 /* wallets */
