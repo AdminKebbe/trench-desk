@@ -374,12 +374,22 @@ function botScore(p,rep){let s=0;const notes=[];const h1=p?.txns?.h1||{};const n
   if(rep&&rep.graphInsidersDetected>0){s+=20;notes.push(`${rep.graphInsidersDetected} linked insider wallets`)}
   return{lvl:s>=50?'High':s>=25?'Med':'Low',notes}}
 const botPill=l=>`<span class="pill ${l==='High'?'r':l==='Med'?'y':'g'}">Bots ${l}</span>`;
+function quickFlags(p){const f=[];const ch=p?.priceChange||{},mc=mcOf(p)||0,vol=p?.volume?.h24||0,age=p?.pairCreatedAt?(Date.now()-p.pairCreatedAt)/60000:9e9;const b=botScore(p).lvl;
+  const h1=ch.h1??0,h24=ch.h24??0,m5=ch.m5??0;
+  if(h1<=-50||h24<=-70)f.push(['r','Dumped']);else if(h1<=-25||m5<=-20)f.push(['y','Dropping']);
+  if(mc&&vol>8*mc)f.push([h1<=-25?'r':'y','Vol ≫ mcap']);
+  if(age<60&&isPumpTok(p)&&!onCurve(p)&&h1<=-40)f.push(['r','Graduated & dumped']);
+  if(b==='High'&&age<120)f.push(['y','Bot-heavy']);
+  if(ruggers&&p?.devAddr&&ruggers[p.devAddr])f.push(['r','Rugger dev']);
+  return f}
+const isDumped=p=>quickFlags(p).some(x=>x[1]==='Dumped'||x[1]==='Graduated & dumped');
+const flagTags=p=>quickFlags(p).map(([c,t])=>`<span class="pill ${c}">${t}</span>`).join(' ');
 function bsBar(h){const b=h?.buys||0,s=h?.sells||0,t=b+s;const w=t?Math.round(b/t*100):50;return`<div class="bsn num"><span class="up">${b}</span><span class="down">${s}</span></div><div class="bs"><i style="width:${w}%"></i></div>`}
 
 const RH='<div class="rh"><span>Token</span><span class="r">Age</span><span class="r">Mcap</span><span class="r">Liq</span><span class="r">Curve</span><span class="r">Vol 24h</span><span class="r">1h</span><span>Buys / sells 1h</span><span>Bots</span><span></span></div>';
 function tokenRow(p,{ch='h1',paid=null}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
-  return`<div class="tr" data-a="${esc(a)}">
-   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small></div></div>
+  return`<div class="tr" data-a="${esc(a)}"${isDumped(p)?' style="opacity:.55"':''}>
+   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)}</div>`:''}</div></div>
    <div class="c-age r num mute">${age}</div>
    <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
    <div class="c-liq r num">${liqTxt(p)}</div>
@@ -641,6 +651,7 @@ const SRCS=[['all','All tokens'],['paid','DEX paid'],['free','Not paid']];
 scan.plat=get('plat','all');
 const STAGES=[['all','All'],['curve','Bonding curve'],['near','Near graduation 80%+'],['grad','Graduated, liq 5K+']];
 const RANGES=[['Under 10K',0,10000],['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
+scan.hideDump=get('hideDump',false);
 const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['liq','Liquidity'],['curve','Curve %'],['ch','1h change'],['buys','Most buys']];
 function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button class="chip${S.min===a&&S.max===b?' cur':''}" data-r="${a},${b}">${n}</button>`).join('')+(RANGES.some(r=>r[1]===S.min&&r[2]===S.max)?'':`<button class="chip cur">${usd(S.min)}–${usd(S.max)}</button>`);
   $('#platChips').innerHTML=['all',...Object.keys(PLATS)].map(k=>{const n=k==='all'?'All launchpads':k;const cnt=k==='all'?scan.rows.length:scan.rows.filter(p=>platformOf(p)===k).length;return(k==='all'||cnt)?`<button class="chip${scan.plat===k?' cur':''}" data-plat="${esc(k)}">${esc(n)} <span class="dim">${cnt}</span></button>`:''}).join('');
@@ -649,13 +660,14 @@ function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button
   $('#srcChips').querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{scan.src=b.dataset.src;put('src',scan.src);renderChips();renderScan()});
   $('#stageChips').innerHTML=STAGES.map(([k,n])=>`<button class="chip${scan.stage===k?' cur':''}" data-g="${k}">${n}</button>`).join('');
   $('#stageChips').querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{scan.stage=b.dataset.g;put('stage',scan.stage);renderChips();renderScan()});
-  $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('');
+  $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('')+`<button class="chip${scan.hideDump?' cur':''}" id="hideDumpBtn" style="margin-left:8px">${scan.hideDump?'✓ ':''}Hide dumped</button>`;
+  $('#hideDumpBtn').onclick=()=>{scan.hideDump=!scan.hideDump;put('hideDump',scan.hideDump);renderChips();renderScan()};
   $('#rangeChips').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.r.split(',').map(Number);S.min=a;S.max=c;put('settings',S);fillSettings();renderChips();renderScan()});
   $('#sortChips').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{scan.sort=b.dataset.s;renderChips();renderScan()})}
 function fillMc(){$('#mcMin').value=S.min>=1e3?(S.min>=1e6?S.min/1e6+'m':S.min/1e3+'k'):S.min;$('#mcMax').value=S.max>=1e6?S.max/1e6+'m':S.max/1e3+'k'}
 $('#mcForm').onsubmit=e=>{e.preventDefault();const a=$('#mcMin').value.trim()===''?0:parseMc($('#mcMin').value),b=parseMc($('#mcMax').value);if(a==null||!b||b<=a){toast('Enter a max bigger than the min, e.g. 0 to 10k');return}S.min=a;S.max=b;put('settings',S);fillSettings();renderChips();renderScan();toast(`Showing ${usd(a)} to ${usd(b)}`)};
 function renderScan(){fillMc();const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,curve:p=>curveOf(p)??-1,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
-  const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;if(scan.plat!=='all'&&platformOf(p)!==scan.plat)return false;const pd=scan.paid.has(p.baseToken.address);if(scan.src==='paid'&&!pd)return false;if(scan.src==='free'&&pd)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='near'){const c=curvePct(p);return c!=null&&c>=80}if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
+  const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;if(scan.plat!=='all'&&platformOf(p)!==scan.plat)return false;if(scan.hideDump&&isDumped(p))return false;const pd=scan.paid.has(p.baseToken.address);if(scan.src==='paid'&&!pd)return false;if(scan.src==='free'&&pd)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='near'){const c=curvePct(p);return c!=null&&c>=80}if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
   $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p,{paid:scan.paid.has(p.baseToken.address)})).join(''):`<div class="empty">No fresh tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
 async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
   try{const gt=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
