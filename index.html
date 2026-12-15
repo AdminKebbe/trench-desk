@@ -377,7 +377,7 @@ const botPill=l=>`<span class="pill ${l==='High'?'r':l==='Med'?'y':'g'}">Bots ${
 function quickFlags(p){const f=[];const ch=p?.priceChange||{},mc=mcOf(p)||0,vol=p?.volume?.h24||0,age=p?.pairCreatedAt?(Date.now()-p.pairCreatedAt)/60000:9e9;const b=botScore(p).lvl;
   const h1=ch.h1??0,h24=ch.h24??0,m5=ch.m5??0;
   if(h1<=-50||h24<=-70)f.push(['r','Dumped']);else if(h1<=-25||m5<=-20)f.push(['y','Dropping']);
-  if(mc&&vol>8*mc)f.push([h1<=-25?'r':'y','Vol ≫ mcap']);
+  if(mc&&mc<2e6&&platformOf(p)!=='Other'&&vol>8*mc)f.push([h1<=-25?'r':'y','Vol ≫ mcap']);
   if(age<60&&isPumpTok(p)&&!onCurve(p)&&h1<=-40)f.push(['r','Graduated & dumped']);
   if(b==='High'&&age<120)f.push(['y','Bot-heavy']);
   if(ruggers&&p?.devAddr&&ruggers[p.devAddr])f.push(['r','Rugger dev']);
