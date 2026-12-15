@@ -180,7 +180,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="chips" id="stageChips" style="margin-bottom:8px"></div>
   <div class="chips" id="sortChips" style="margin-bottom:12px"></div>
   <div class="rows" id="scanOut"><div class="empty">Loading…</div></div>
-  <p class="note">Sources: new Solana pools from GeckoTerminal (paid or not) and tokens that paid DexScreener for a profile or boost (marked DEX paid). <b>Curve</b> means the token is still on the Pump.fun bonding curve, where Pump.fun holds the liquidity, so DexScreener shows none. Graduated tokens with no liquidity at all are hidden. DEX paid is marketing, not safety: tap a token to check it before buying.</p>
+  <p class="note">Sources: new and trending Solana pools from GeckoTerminal, including Pump.fun (paid or not), and tokens that paid DexScreener for a profile or boost (marked DEX paid). <b>Curve</b> means the token is still on the Pump.fun bonding curve, where Pump.fun holds the liquidity, so DexScreener shows none. Graduated tokens with no liquidity at all are hidden. DEX paid is marketing, not safety: tap a token to check it before buying.</p>
 </section>
 
 <section data-v="token">
@@ -528,10 +528,11 @@ function renderScan(){const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=
   $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p,{paid:scan.paid.has(p.baseToken.address)})).join(''):`<div class="empty">No fresh tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
 async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
   try{const gt=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
-   const [prof,latest,top,...gpages]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),gt(1),gt(2),gt(3),gt(4),gt(5)]);
+   const tp=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?duration=1h&page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
+   const [prof,latest,top,...gpages]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),gt(1),gt(2),gt(3),gt(4),gt(5),tp(1),tp(2),tp(3)]);
    const paidA=[...prof,...latest,...top].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);scan.paid=new Set(paidA);
    const freeA=gpages.flat().filter(a=>isAddr(a)&&!SKIP.has(a));
-   const m=await dsTokens([...paidA.slice(0,120),...freeA.slice(0,120)]);scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderScan();
+   const m=await dsTokens([...paidA.slice(0,120),...freeA.slice(0,150)]);scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderScan();
    $('#scanTime').textContent=`Updated ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${scan.rows.length} tokens checked`}
   catch(e){$('#scanOut').innerHTML='<div class="empty">Token data unavailable right now.</div>'}finally{scan.busy=false}}
 $('#scanBtn').onclick=scanNow;
