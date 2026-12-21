@@ -836,19 +836,8 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   <div class="cols">
    <div style="display:grid;gap:12px;align-content:start">
     <div class="card"><h3>Holder map <span class="mute" style="font-weight:500;font-size:12px">bundles &amp; linked wallets</span></h3><div id="mapBox"><div class="loading">Drawing holder map…</div></div><div id="mapInfo" style="margin-top:8px"></div></div>
-    <div class="card"><h3>Linked tweet</h3><div class="tweet" id="tweetBox"></div></div>
    </div>
    <div style="display:grid;gap:12px;align-content:start">
-    <div class="card"><h3>Safety checks</h3>
-     ${chk('DEX paid',orders==null?'<span class="dim">Unknown</span>':paid.length?`<span class="pill g">Paid${paid[0]?.paymentTimestamp?' · '+ago(Date.now()-paid[0].paymentTimestamp)+' ago':''}</span>`:'<span class="pill y">Not paid</span>')}
-     ${chk('RugCheck score',rep?`<span class="pill ${(rep.score_normalised??0)>50?'r':(rep.score_normalised??0)>20?'y':'g'}">${esc(rep.score_normalised??rep.score)} / 100</span>`:'<span class="dim">No answer</span>')}
-     ${chk('Mint authority',rep?(rep.mintAuthority?'<span class="pill r">On: dev can print more</span>':'<span class="pill g">Off</span>'):'<span class="dim">–</span>')}
-     ${chk('Freeze authority',rep?(rep.freezeAuthority?'<span class="pill r">On: dev can freeze wallets</span>':'<span class="pill g">Off</span>'):'<span class="dim">–</span>')}
-     ${chk('Bot activity',botPill(bot.lvl))}
-     ${chk('Rugged',rep?.rugged?'<span class="pill r">Yes</span>':'<span class="pill g">No</span>')}
-     ${bot.notes.length?`<div class="note">${bot.notes.map(esc).join(' · ')}</div>`:''}
-     ${risks.length?`<div style="margin-top:10px">${risks.map(r=>`<div class="li" style="align-items:flex-start"><span class="pill ${r.level==='danger'?'r':'y'}">${r.level==='danger'?'Danger':'Warn'}</span><div class="grow"><b style="font-size:13px">${esc(r.name)}</b>${r.value?` <span class="mute">· ${esc(r.value)}</span>`:''}<br><small>${esc(r.description||'')}</small></div></div>`).join('')}</div>`:''}
-     <div class="note">DEX paid means the team paid for a DexScreener profile. That's marketing, not safety.</div></div>
     <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}${follows[rep.creator]?`<p style="font-size:13px;color:#b3a8ff"><b>You follow this dev</b>${follows[rep.creator].from?' (from '+esc(follows[rep.creator].from)+')':''}.</p>`:''}${ruggers[rep.creator]?`<p class="down" style="font-size:13px"><b>On your rugger list:</b> ${ruggers[rep.creator].tokens.map(t=>esc(t.sym||short(t.mint))+' ('+esc(t.why)+')').join(', ')}</p>`:''}${devPct===0?'<p style="font-size:13px;margin:6px 0 0;color:#b3a8ff">Dev has sold out. They can no longer dump on holders; many traders wait for this before buying.</p>':''}${(rep.creatorTokens||[]).length?`<p style="font-size:13px;margin:8px 0 4px"><b>${rep.creatorTokens.length}</b> other tokens by this dev:</p>${rep.creatorTokens.slice(0,6).map(t=>`<div class="chk"><a href="#" data-a="${esc(t.mint||'')}">${esc(short(t.mint||''))}</a><span class="num mute">${t.marketCap!=null?usd(t.marketCap):''}</span></div>`).join('')}`:''}<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">Dev on GMGN</a><button class="${follows[rep.creator]?'':'g'}" id="followBtn" ${follows[rep.creator]?'':'style="color:#b3a8ff"'}>${follows[rep.creator]?'★ Following dev':'☆ Follow dev'}</button>${ruggers[rep.creator]?`<button class="g" id="unflagBtn">Remove from rugger list</button>`:`<button class="g" id="flagBtn" style="color:var(--down)">Flag dev as rugger</button>`}</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
    </div>
   </div>`;
@@ -859,7 +848,6 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   else out.innerHTML=H;
   if(oldLad&&$('#ladBox')&&!$('#ladBox').innerHTML)$('#ladBox').innerHTML=oldLad;
   if(keepChart&&$('#chartFrame')&&$('#chartFrame')!==keepChart)$('#chartFrame').replaceWith(keepChart);
-  if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
   $('#tokRefresh').onclick=()=>lookup(addr,true);chartCheck(addr,p);
   {const prev=WS&&WS.addr===addr?WS:null;WS={open:prev?.open||new Set(),addr,sym,sup,dec,dev:rep?.creator||null,launch:(()=>{const c=[p?.pairCreatedAt?p.pairCreatedAt/1000:null,rep?.detectedAt?Date.parse(rep.detectedAt)/1000:null].filter(x=>x>0);return c.length?Math.min(...c):null})(),filter:prev?.filter||'all',nets:prev?.nets||null,tags:prev?.tags||{},holders:allH.slice(0,40).map(h=>{const k=kaOf(h);return{id:h.owner||h.address,acc:h.address,pct:+h.pct||0,pool:isPool(h),poolName:isPool(h)?(k?.name||'Pool'):'',insider:!!h.insider}})};renderWal()}
