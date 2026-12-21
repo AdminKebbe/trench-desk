@@ -193,6 +193,8 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="rows" id="trendOut" style="margin-bottom:16px"><div class="empty">Loading…</div></div>
   <div class="hd"><h3>🎯 Early entries <span class="mute" style="font-weight:500;font-size:12px">Pump.fun coins waking up before the big candle</span></h3><form id="eForm" style="display:flex;gap:6px;align-items:center"><input id="eMin" style="width:80px;height:32px" aria-label="Min mcap"><span class="mute">to</span><input id="eMax" style="width:80px;height:32px" aria-label="Max mcap"><button style="height:32px">Set</button></form></div>
   <div class="rows" id="earlyOut" style="margin-bottom:16px"><div class="empty">Scanning…</div></div>
+  <div class="hd"><h3>🧟 Revivals <span class="mute" style="font-weight:500;font-size:12px">old dead coins suddenly waking up</span></h3><button class="g" id="revBtn" style="height:32px">⟳ Check</button></div>
+  <div class="rows" id="revOut" style="margin-bottom:16px"><div class="empty">Checking…</div></div>
   <div class="card" style="margin-bottom:12px"><h3>Market sessions <span class="mute" style="font-weight:500" id="sesNote"></span></h3><div class="sesgrid" id="sesGrid"></div></div>
   <div class="hd"><h3>Top runners on Solana · 24h</h3><a class="btn g" href="#trenches">Open trenches</a></div>
   <div class="rows" id="runners"><div class="empty">Loading…</div></div>
@@ -487,6 +489,35 @@ function earlyScore(p){const mc=mcOf(p)||0;if(!p||!isPumpTok(p)||mc<EARLY.min||m
   if((p.info?.socials||[]).length){s+=1;why.push('Has socials')}
   const bu=BURST.hit[p.baseToken.address];if(bu&&Date.now()-bu.t<20*60000){s+=2;why.unshift(`Copy-buy burst ${ago(Date.now()-bu.t)} ago: ${bu.n} buys of ~${bu.sol.toFixed(2)} SOL in ${bu.secs}s`)}
   return{s,why,waking,age}}
+/* revivals: coins 3+ weeks old that were dead and suddenly wake up (cabals re-pumping old charts) */
+const REV={rows:[],busy:false,day:{},sent:get('revSent',{}),at:0};
+function revQuick(p){const age=p?.pairCreatedAt?(Date.now()-p.pairCreatedAt)/864e5:0;const mc=mcOf(p)||0;if(age<21||mc<15000||mc>5e6)return null;
+  const v=p.volume||{},ch=p.priceChange||{},t=p.txns?.h1||{};if(judge(cheapSignals(p)).hide)return null;
+  const burst=(v.h1||0)>=Math.max(3000,0.3*(v.h24||0)),up=(ch.h1??0)>=20||(ch.h6??0)>=50;if(!burst||!up||(t.buys||0)<(t.sells||0))return null;return{age}}
+async function revDaily(p){const pa=p.pairAddress,c=REV.day[pa];if(c&&Date.now()-c.t<600000)return c.d;
+  try{const r=await j(`https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pa)}/ohlcv/day?aggregate=1&limit=90&currency=usd&token=base`,{},10000);
+    const d=(r?.data?.attributes?.ohlcv_list||[]).map(x=>({t:+x[0],h:+x[2],c:+x[4],v:+x[5]})).sort((a,b)=>a.t-b.t);REV.day[pa]={t:Date.now(),d};return d}catch(e){return null}}
+function revVerdict(p,d){const why=[],age=(Date.now()-p.pairCreatedAt)/864e5;why.push(`${Math.round(age)} days old`);let dead=null;
+  if(d&&d.length>=10){const prior=d.slice(0,-2),ath=Math.max(...prior.map(x=>x.h)),low=prior.slice(-14),vols=low.map(x=>x.v).sort((a,b)=>a-b),medV=vols[vols.length>>1]||0;
+    const floor=Math.min(...low.map(x=>x.c)),fromAth=1-floor/ath,now=+p.priceUsd||d[d.length-1].c;
+    dead=fromAth>=.7&&medV<=Math.max(2000,0.15*(p.volume?.h24||0));
+    why.push(`was down ${Math.round(fromAth*100)}% from its old high`);why.push(`quiet days traded ~${usd(medV)}/day, now ${usd(p.volume?.h24)} in 24h`);
+    if(now>floor)why.push(`up ${Math.round((now/floor-1)*100)}% from the bottom`);if(now<ath)why.push(`old high is ${Math.round(ath/now)}× above`)}
+  why.push(`+${Math.round(p.priceChange?.h1||0)}% in 1h`);return{dead,why}}
+async function revCheck(){if(REV.busy)return;REV.busy=true;REV.at=Date.now();
+  try{const pages=await Promise.all([1,2].map(n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?duration=1h&page=${n}`).catch(()=>null)));
+    const old=[];for(const r of pages)for(const x of(r?.data||[])){const ca=Date.parse(x.attributes?.pool_created_at||'');const a=String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,'');if(ca&&Date.now()-ca>21*864e5&&isAddr(a)&&!SKIP.has(a)&&!old.includes(a))old.push(a)}
+    const m=await dsTokens(old.slice(0,30));const pool=[...Object.values(m),...(scan.rows||[]),...homePairs];const seen=new Set(),cand=[];
+    for(const p of pool){const a=p?.baseToken?.address;if(!a||seen.has(a))continue;seen.add(a);if(revQuick(p))cand.push(p)}
+    cand.sort((a,b)=>(b.volume?.h1||0)-(a.volume?.h1||0));const top=cand.slice(0,6);
+    await runPool(top,3,async p=>{p._rev=revVerdict(p,await revDaily(p))});
+    REV.rows=top.filter(p=>p._rev.dead!==false).sort((a,b)=>(b._rev.dead===true)-(a._rev.dead===true));
+    for(const p of REV.rows){const a=p.baseToken.address;if(p._rev.dead&&Date.now()-(REV.sent[a]||0)>6*3600e3){REV.sent[a]=Date.now();addAlert(`🧟 Revival: ${p.baseToken.symbol} waking up at ${usd(mcOf(p))}`,p._rev.why.join(' · ')+'. Old coins re-pumped by groups often dump fast.')}}
+    for(const k in REV.sent)if(Date.now()-REV.sent[k]>3*864e5)delete REV.sent[k];put('revSent',REV.sent)}
+  catch(e){}finally{REV.busy=false;renderRev()}}
+function renderRev(){const out=$('#revOut');if(!out)return;
+  out.innerHTML=REV.rows.length?RH+REV.rows.map(p=>tokenRow(p,{ch:'h1',early:{pill:'🧟 Revival',waking:p._rev.dead===true,why:[p._rev.dead===true?'Confirmed: was dead, now waking':'Old coin waking (history not checked)',...p._rev.why]}})).join(''):`<div class="empty">${REV.at?'No old dead coins are waking up right now. Checks every 5 minutes.':'Checking…'}</div>`}
+$('#revBtn').onclick=()=>revCheck();
 /* copy-buy burst: many same-size buys from different wallets within seconds = a copy-trade crowd arriving */
 const BURST={ws:null,keys:[],trades:{},hit:{},sent:{}};
 function burstWatch(){const want=AUTO()?EARLY.rows.map(x=>x.p.baseToken.address).slice(0,8):[];
@@ -517,7 +548,7 @@ function bsBar(h){const b=h?.buys||0,s=h?.sells||0,t=b+s;const w=t?Math.round(b/
 const RH='<div class="rh"><span>Token</span><span class="r">Age</span><span class="r">Mcap</span><span class="r">Liq</span><span class="r">Curve</span><span class="r">Vol 24h</span><span class="r">1h</span><span>Buys / sells 1h</span><span>Bots</span><span></span></div>';
 function tokenRow(p,{ch='h1',paid=null,why=false,early=null}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
   return`<div class="tr" data-a="${esc(a)}"${isDumped(p)?' style="opacity:.55"':''}>
-   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length||ladTags(p)?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)} ${ladTags(p)}</div>`:''}${why&&p._j?.list?.length?`<small class="down" style="white-space:normal">${esc(p._j.list.map(x=>x.t).join(' · '))}</small>`:''}${early?`<div style="margin-top:3px">${early.waking?'<span class="pill g">🎯 Waking up</span> ':''}<small class="up" style="white-space:normal;display:inline">${esc(early.why.join(' · '))}</small></div>`:''}</div></div>
+   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length||ladTags(p)?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)} ${ladTags(p)}</div>`:''}${why&&p._j?.list?.length?`<small class="down" style="white-space:normal">${esc(p._j.list.map(x=>x.t).join(' · '))}</small>`:''}${early?`<div style="margin-top:3px">${early.waking?`<span class="pill g">${early.pill||'🎯 Waking up'}</span> `:''}<small class="up" style="white-space:normal;display:inline">${esc(early.why.join(' · '))}</small></div>`:''}</div></div>
    <div class="c-age r num mute">${age}</div>
    <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
    <div class="c-liq r num">${liqTxt(p)}</div>
@@ -1198,7 +1229,7 @@ const AUTO=()=>S.auto!==false&&!document.hidden;
 
 /* start */
 autoBtn();recapTitle();renderAlerts();devWatch();renderIns();renderKols();fillSettings();renderJournal();route();
-trChips();loadTrending();renderEarly();setTimeout(()=>{if(!scan.loaded)scanNow()},4000);majors();trending();runners();refreshWatch();loadNews();checkWallets();
+trChips();loadTrending();renderEarly();setTimeout(()=>{if(!scan.loaded)scanNow()},4000);setTimeout(revCheck,9000);setInterval(()=>{if(AUTO())revCheck()},300000);majors();trending();runners();refreshWatch();loadNews();checkWallets();
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#markets'&&Date.now()%120000<60000)loadMarkets();majors();refreshWatch();if(location.hash==='#list')renderPortfolio()},60000);
 setInterval(()=>{if(AUTO()&&location.hash!=='#trenches')scanNow()},60000);
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#trenches')scanNow();if(location.hash==='#token'&&curTok)lookup(curTok,true)},30000);
