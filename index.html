@@ -423,12 +423,58 @@ function quickFlags(p){const f=[];const ch=p?.priceChange||{},mc=mcOf(p)||0,vol=
   return f}
 const isDumped=p=>quickFlags(p).some(x=>x[1]==='Dumped'||x[1]==='Graduated & dumped');
 const flagTags=p=>quickFlags(p).map(([c,t])=>`<span class="pill ${c}">${t}</span>`).join(' ');
+/* ladder / fake-volume / rug detector */
+const LAD={c:{},rc:{}};
+function cheapSignals(p){const r=[];if(!p)return r;const h1=p.txns?.h1||{},h24=p.txns?.h24||{},v=p.volume||{},ch=p.priceChange||{};
+  const n1=(h1.buys||0)+(h1.sells||0),n24=(h24.buys||0)+(h24.sells||0),avg1=n1?(v.h1||0)/n1:0,avg24=n24?(v.h24||0)/n24:0;
+  const liq=p.liquidity?.usd||0,mc=mcOf(p)||0,curve=onCurve(p);
+  if(n1>=150&&avg1<20)r.push({w:2,k:'tiny',t:`Tiny trades: ${n1} in 1h, avg ${usd(avg1)}`});
+  else if(n24>=600&&avg24<15)r.push({w:2,k:'tiny',t:`Tiny trades: ${n24} in 24h, avg ${usd(avg24)}`});
+  else if(n1>=100&&avg1<40)r.push({w:1,k:'tiny',t:`Small trades: avg ${usd(avg1)}`});
+  if((h1.buys||0)>=80&&(h1.buys||0)>=6*Math.max(1,h1.sells||0))r.push({w:2,k:'oneside',t:`One-sided: ${h1.buys} buys vs ${h1.sells||0} sells in 1h`});
+  if(!curve&&liq>0&&(v.h24||0)>40*liq)r.push({w:2,k:'wash',t:`Volume ${Math.round(v.h24/liq)}× liquidity`});
+  else if(curve&&mc&&(v.h24||0)>15*mc)r.push({w:1,k:'wash',t:`Volume ${Math.round(v.h24/mc)}× market cap`});
+  if(!curve&&liq>0&&Math.abs(ch.h1??0)<3&&(v.h1||0)>2*liq)r.push({w:1,k:'flat',t:'Big volume, flat price'});
+  if(isDumped(p))r.push({w:3,k:'dump',rug:1,t:'Already dumped'});
+  if(!curve&&p.liquidity?.usd!=null&&liq<1500&&(v.h24||0)>20000)r.push({w:3,k:'pulled',rug:1,t:'Liquidity pulled'});
+  return r}
+async function candles(p){const pa=p?.pairAddress;if(!pa)return null;const c=LAD.c[pa];if(c&&Date.now()-c.t<150000)return c.d;
+  try{const r=await j(`https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pa)}/ohlcv/minute?aggregate=1&limit=90&currency=usd&token=base`,{},10000);
+    const d=(r?.data?.attributes?.ohlcv_list||[]).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})).filter(x=>x.o>0).sort((a,b)=>a.t-b.t);LAD.c[pa]={t:Date.now(),d};return d}
+  catch(e){LAD.c[pa]={t:Date.now()-100000,d:null};return null}}
+function chartSignals(d){const r=[];if(!d)return r;const k=d.filter(x=>x.v>0);if(k.length<15)return r;
+  const w=k.slice(-45);const green=w.filter(x=>x.c>x.o).length/w.length;const rise=w[w.length-1].c/w[0].o-1;
+  let peak=0,dd=0;for(const x of w){peak=Math.max(peak,x.c);dd=Math.max(dd,1-x.c/peak)}
+  const vs=w.map(x=>x.v),m=vs.reduce((a,b)=>a+b,0)/vs.length,cv=Math.sqrt(vs.reduce((a,b)=>a+(b-m)**2,0)/vs.length)/(m||1);
+  if(green>=.72&&rise>=.2&&dd<=.12)r.push({w:3,k:'ladder',t:`Ladder chart: ${Math.round(green*100)}% green candles, +${Math.round(rise*100)}% with almost no pullbacks`});
+  else if(green>=.65&&rise>=.15&&dd<=.18)r.push({w:1,k:'smooth',t:`Too-smooth climb: ${Math.round(green*100)}% green candles`});
+  if(cv<.45&&w.length>=20)r.push({w:1,k:'even',t:'Same volume every minute (bot rhythm)'});
+  let top=k[0];for(const x of k)if(x.h>top.h)top=x;const last=k[k.length-1].c,fall=1-last/top.h;
+  if(fall>=.5)r.push({w:3,k:'dump',rug:1,t:`Down ${Math.round(fall*100)}% from its peak ${ago(Date.now()-top.t*1000)} ago`});
+  const rc=k.slice(-30).find(x=>x.l/x.o<=.55&&x.c/x.o<=.7);if(rc)r.push({w:3,k:'rugc',rug:1,t:`Rug candle: ${Math.round((1-rc.c/rc.o)*100)}% drop in one minute`});
+  return r}
+async function rcSum(a){const c=LAD.rc[a];if(c&&Date.now()-c.t<300000)return c.d;
+  try{const d=await j(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(a)}/report/summary`,{},10000);LAD.rc[a]={t:Date.now(),d};return d}catch(e){LAD.rc[a]={t:Date.now(),d:null};return null}}
+function rcSignals(s,p){const r=[];if(!s)return r;if(s.rugged)r.push({w:3,k:'rc',rug:1,t:'RugCheck: rugged'});
+  for(const x of(s.risks||[])){if(x.level!=='danger'||!/holder|ownership|bundle|insider|creator|mint|freeze/i.test(x.name||''))continue;r.push({w:2,k:'rc',t:'RugCheck: '+x.name})}
+  return r}
+function judge(list){const seen=new Set();list=list.filter(x=>{const key=x.k==='rugc'||x.k==='pulled'?x.k:x.k==='dump'?'dump':x.t;if(seen.has(key))return false;seen.add(key);return true}).sort((a,b)=>b.w-a.w);
+  const s=list.reduce((a,x)=>a+x.w,0),rug=list.some(x=>x.rug),lad=list.some(x=>x.k==='ladder');
+  return{s,list,hide:rug||lad||s>=3,lvl:rug?'Rug':lad?'Ladder':s>=3?'Fake volume':s>=1?'Watch':'Clean'}}
+const judgeCls=l=>l==='Clean'?'g':l==='Watch'?'y':'r';
+function ladTags(p){const J=p?._j;if(!J||J.lvl==='Clean'||(J.lvl==='Rug'&&isDumped(p)))return'';return`<span class="pill ${judgeCls(J.lvl)}" title="${esc(J.list.map(x=>x.t).join(' · '))}">${J.lvl==='Watch'?'Bot volume?':J.lvl}</span>`}
+async function runPool(items,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const x=items[i++];try{await fn(x)}catch(e){}}}))}
+async function deepCheck(rows){await runPool(rows,4,async p=>{const cheap=cheapSignals(p);if(judge(cheap).hide){p._j=judge(cheap);return}
+  const [cd,rc]=await Promise.all([candles(p),rcSum(p.baseToken.address)]);p._j=judge([...cheap,...chartSignals(cd),...rcSignals(rc,p)])})}
+async function chartCheck(addr,p){const box=$('#ladBox');if(!box||!p)return;if(!box.innerHTML)box.innerHTML='<div class="loading">Checking the chart for ladders and fake volume…</div>';
+  const cd=await candles(p);if(curTok!==addr||!$('#ladBox'))return;const J=judge([...cheapSignals(p),...chartSignals(cd)]);
+  $('#ladBox').innerHTML=`<h3 style="margin-bottom:6px">Chart check <span class="pill ${judgeCls(J.lvl)}">${J.lvl}</span></h3>${J.list.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${J.list.map(x=>`<span class="pill ${x.w>=2?'r':'y'}">${esc(x.t)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No ladder, fake-volume or dump pattern in the last 90 minutes.</p>'}${cd?'':'<div class="note">Minute candles aren\'t available for this pool, so only trade counts were checked.</div>'}`}
 function bsBar(h){const b=h?.buys||0,s=h?.sells||0,t=b+s;const w=t?Math.round(b/t*100):50;return`<div class="bsn num"><span class="up">${b}</span><span class="down">${s}</span></div><div class="bs"><i style="width:${w}%"></i></div>`}
 
 const RH='<div class="rh"><span>Token</span><span class="r">Age</span><span class="r">Mcap</span><span class="r">Liq</span><span class="r">Curve</span><span class="r">Vol 24h</span><span class="r">1h</span><span>Buys / sells 1h</span><span>Bots</span><span></span></div>';
-function tokenRow(p,{ch='h1',paid=null}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
+function tokenRow(p,{ch='h1',paid=null,why=false}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
   return`<div class="tr" data-a="${esc(a)}"${isDumped(p)?' style="opacity:.55"':''}>
-   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)}</div>`:''}</div></div>
+   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length||ladTags(p)?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)} ${ladTags(p)}</div>`:''}${why&&p._j?.list?.length?`<small class="down" style="white-space:normal">${esc(p._j.list.map(x=>x.t).join(' · '))}</small>`:''}</div></div>
    <div class="c-age r num mute">${age}</div>
    <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
    <div class="c-liq r num">${liqTxt(p)}</div>
@@ -665,7 +711,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   const V=verdictOf({p,rep,holders,top10,devPct,ageMin,realH});
   if(rep?.creator&&(rep.rugged||(devPct===0&&ageMin<60&&(p?.priceChange?.h1??0)<=-85)))flagDev(rep.creator,{mint:addr,sym,why:rep.rugged?'rugged':'dumped 85%+ within an hour',t:Date.now()});
   const vc=V.lvl==='Avoid'?'r':V.lvl==='Risky'?'y':V.lvl==='Caution'?'y':'g';
-  const verdict=`<div class="card" style="margin-top:12px;border-color:${vc==='r'?'rgba(255,92,108,.5)':vc==='y'?'rgba(255,181,71,.45)':'rgba(46,229,157,.45)'}"><h3>Verdict <span class="pill ${vc}" style="font-size:13px;height:24px">${V.lvl}</span></h3>${V.bad.length+V.warn.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${V.bad.map(x=>`<span class="pill r">${esc(x)}</span>`).join('')}${V.warn.map(x=>`<span class="pill y">${esc(x)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No red flags in the data we can see. Still check the chart and socials.</p>'}${V.info.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${V.info.map(x=>`<span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">${esc(x)}</span>`).join('')}</div>`:''}<div class="note">Our own score from price, holders, dev behaviour and RugCheck. Not advice.</div></div>`;
+  const verdict=`<div class="card" style="margin-top:12px;border-color:${vc==='r'?'rgba(255,92,108,.5)':vc==='y'?'rgba(255,181,71,.45)':'rgba(46,229,157,.45)'}"><h3>Verdict <span class="pill ${vc}" style="font-size:13px;height:24px">${V.lvl}</span></h3>${V.bad.length+V.warn.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${V.bad.map(x=>`<span class="pill r">${esc(x)}</span>`).join('')}${V.warn.map(x=>`<span class="pill y">${esc(x)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No red flags in the data we can see. Still check the chart and socials.</p>'}${V.info.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${V.info.map(x=>`<span class="pill" style="background:rgba(139,124,255,.15);color:#b3a8ff">${esc(x)}</span>`).join('')}</div>`:''}<div id="ladBox" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"></div><div class="note">Our own score from price, holders, dev behaviour, minute candles and RugCheck. Not advice.</div></div>`;
   const info=rep?`<div class="stats" style="margin-top:12px">
     <div class="stat"><span>Holders</span><b class="num">${holders!=null?holders.toLocaleString():'–'}</b></div>
     <div class="stat"><span>Top 10 hold</span><b class="num ${top10>35?'down':top10>20?'warn':'up'}">${top10.toFixed(1)}%</b></div>
@@ -714,7 +760,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   if(keepChart&&$('#chartFrame'))$('#chartFrame').replaceWith(keepChart);
   if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
-  $('#tokRefresh').onclick=()=>lookup(addr,true);
+  $('#tokRefresh').onclick=()=>lookup(addr,true);chartCheck(addr,p);
   {const prev=WS&&WS.addr===addr?WS:null;WS={open:prev?.open||new Set(),addr,sym,sup,dec,dev:rep?.creator||null,launch:(()=>{const c=[p?.pairCreatedAt?p.pairCreatedAt/1000:null,rep?.detectedAt?Date.parse(rep.detectedAt)/1000:null].filter(x=>x>0);return c.length?Math.min(...c):null})(),filter:prev?.filter||'all',nets:prev?.nets||null,tags:prev?.tags||{},holders:allH.slice(0,40).map(h=>{const k=kaOf(h);return{id:h.owner||h.address,acc:h.address,pct:+h.pct||0,pool:isPool(h),poolName:isPool(h)?(k?.name||'Pool'):'',insider:!!h.insider}})};renderWal()}
   loadInsiders(addr,sym,sup,dec,rep?.creator,WS.holders);
   $('#followBtn')&&($('#followBtn').onclick=()=>{followDev(rep.creator,sym);lookup(addr,true)});
@@ -733,7 +779,7 @@ async function trending(){try{const d=await j('https://api.coingecko.com/api/v3/
 let homePairs=[];
 async function runners(){try{const [top,latest,prof]=await Promise.all([j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[])]);
   const addrs=[...top,...latest,...prof].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);const m=await dsTokens(addrs.slice(0,90));homePairs=Object.values(m);if(!homePairs.length)throw 0;
-  const run=homePairs.filter(p=>(p.liquidity?.usd||0)>5000).sort((a,b)=>(b.priceChange?.h24||0)-(a.priceChange?.h24||0)).slice(0,6);
+  const run=homePairs.filter(p=>(p.liquidity?.usd||0)>5000&&!(p._j=judge(cheapSignals(p))).hide).sort((a,b)=>(b.priceChange?.h24||0)-(a.priceChange?.h24||0)).slice(0,6);
   $('#runners').innerHTML=run.length?RH.replace('>1h<','>24h<')+run.map(p=>tokenRow(p,{ch:'h24'})).join(''):'<div class="empty">Nothing to show.</div>';
   const bad=homePairs.filter(p=>p.liquidity?.usd!=null&&(p.priceChange?.h24??0)<=-70||(p.liquidity?.usd!=null&&p.liquidity.usd<1500&&(p.volume?.h24||0)>20000)).slice(0,6);
   $('#rugs').innerHTML=bad.length?bad.map(p=>`<div class="li" data-a="${esc(p.baseToken.address)}" style="cursor:pointer">${avatar(p,p.baseToken.symbol)}<div class="grow"><b>${esc(p.baseToken.symbol)}</b><br><small>liq ${usd(p.liquidity?.usd)}</small></div>${pct(p.priceChange?.h24)}</div>`).join('')+'<div class="note">Promoted tokens that fell 70%+ in 24h or had liquidity pulled.</div>':'<div class="empty up">No big collapses among promoted tokens right now.</div>'}
@@ -803,9 +849,16 @@ async function loadTrending(force){const d=TR.d,c=TR.cache[d];const out=$('#tren
   if(!c)out.innerHTML='<div class="empty">Loading…</div>';
   try{const r=await j(`https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?duration=${d}&page=1`);
     const order=[];for(const x of(r.data||[])){const a=String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,'');if(isAddr(a)&&!SKIP.has(a)&&!order.includes(a))order.push(a)}
-    const m=await dsTokens(order.slice(0,20));const rows=order.map(a=>m[a]).filter(Boolean).slice(0,12);if(!rows.length)throw 0;TR.cache[d]={t:Date.now(),rows};render(rows)}
-  catch(e){if(c)render(c.rows);else out.innerHTML='<div class="empty">Trending list is busy right now. It retries in a few minutes.</div>'}
-  function render(rows){const ch={'5m':'m5','1h':'h1','6h':'h6','24h':'h24'}[d];out.innerHTML=RH.replace('>1h<',`>${d}<`)+rows.map(p=>tokenRow(p,{ch})).join('')}}
+    const m=await dsTokens(order.slice(0,24));const rows=order.map(a=>m[a]).filter(Boolean).slice(0,20);if(!rows.length)throw 0;
+    rows.forEach(p=>p._j=judge(cheapSignals(p)));TR.cache[d]={t:Date.now(),rows};TR.checking=true;render(rows);await deepCheck(rows);TR.checking=false;if(TR.d===d)render(rows)}
+  catch(e){TR.checking=false;if(c)render(c.rows);else out.innerHTML='<div class="empty">Trending list is busy right now. It retries in a few minutes.</div>'}
+  function render(rows){renderTrend(rows,d)}}
+function renderTrend(rows,d){const out=$('#trendOut');const ch={'5m':'m5','1h':'h1','6h':'h6','24h':'h24'}[d];
+  const vis=rows.filter(p=>!p._j?.hide).slice(0,12),hid=rows.filter(p=>p._j?.hide);
+  out.innerHTML=(vis.length?RH.replace('>1h<',`>${d}<`)+vis.map(p=>tokenRow(p,{ch})).join(''):'<div class="empty">Everything trending right now looks like a ladder, fake volume or a rug.</div>')
+    +`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);font-size:12px" class="mute">${TR.checking?'<span>Checking charts and holders…</span>':''}${hid.length?`<span>🧹 ${hid.length} filtered out (ladders, fake volume, rugs)</span><button class="x" id="trHidBtn">${TR.showHid?'Hide them':'Show them'}</button>`:TR.checking?'':'<span class="up">Nothing filtered out</span>'}</div>`
+    +(TR.showHid?hid.map(p=>tokenRow(p,{ch,why:true})).join(''):'');
+  const b=$('#trHidBtn');if(b)b.onclick=()=>{TR.showHid=!TR.showHid;renderTrend(rows,d)}}
 
 /* markets (CoinGecko) */
 let myCoins=get('myCoins',['bitcoin','ethereum','solana','hyperliquid','ethena','starknet','zcash','venice-token']);
@@ -913,7 +966,7 @@ const SRCS=[['all','All tokens'],['paid','DEX paid'],['free','Not paid']];
 scan.plat=get('plat','all');
 const STAGES=[['all','All'],['curve','Bonding curve'],['near','Near graduation 80%+'],['grad','Graduated, liq 5K+']];
 const RANGES=[['Under 10K',0,10000],['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
-scan.hideDump=get('hideDump',false);
+scan.hideDump=get('hideFake',true);
 const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['liq','Liquidity'],['curve','Curve %'],['ch','1h change'],['buys','Most buys']];
 function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button class="chip${S.min===a&&S.max===b?' cur':''}" data-r="${a},${b}">${n}</button>`).join('')+(RANGES.some(r=>r[1]===S.min&&r[2]===S.max)?'':`<button class="chip cur">${usd(S.min)}–${usd(S.max)}</button>`);
   $('#platChips').innerHTML=['all',...Object.keys(PLATS)].map(k=>{const n=k==='all'?'All launchpads':k;const cnt=k==='all'?scan.rows.length:scan.rows.filter(p=>platformOf(p)===k).length;return(k==='all'||cnt)?`<button class="chip${scan.plat===k?' cur':''}" data-plat="${esc(k)}">${esc(n)} <span class="dim">${cnt}</span></button>`:''}).join('');
@@ -922,14 +975,14 @@ function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button
   $('#srcChips').querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{scan.src=b.dataset.src;put('src',scan.src);renderChips();renderScan()});
   $('#stageChips').innerHTML=STAGES.map(([k,n])=>`<button class="chip${scan.stage===k?' cur':''}" data-g="${k}">${n}</button>`).join('');
   $('#stageChips').querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{scan.stage=b.dataset.g;put('stage',scan.stage);renderChips();renderScan()});
-  $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('')+`<button class="chip${scan.hideDump?' cur':''}" id="hideDumpBtn" style="margin-left:8px">${scan.hideDump?'✓ ':''}Hide dumped</button>`;
-  $('#hideDumpBtn').onclick=()=>{scan.hideDump=!scan.hideDump;put('hideDump',scan.hideDump);renderChips();renderScan()};
+  $('#sortChips').innerHTML=SORTS.map(([k,n])=>`<button class="chip${scan.sort===k?' cur':''}" data-s="${k}">${n}</button>`).join('')+`<button class="chip${scan.hideDump?' cur':''}" id="hideDumpBtn" style="margin-left:8px">${scan.hideDump?'✓ ':''}Hide rugs &amp; fake volume</button>`;
+  $('#hideDumpBtn').onclick=()=>{scan.hideDump=!scan.hideDump;put('hideFake',scan.hideDump);renderChips();renderScan()};
   $('#rangeChips').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.r.split(',').map(Number);S.min=a;S.max=c;put('settings',S);fillSettings();renderChips();renderScan()});
   $('#sortChips').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{scan.sort=b.dataset.s;renderChips();renderScan()})}
 function fillMc(){$('#mcMin').value=S.min>=1e3?(S.min>=1e6?S.min/1e6+'m':S.min/1e3+'k'):S.min;$('#mcMax').value=S.max>=1e6?S.max/1e6+'m':S.max/1e3+'k'}
 $('#mcForm').onsubmit=e=>{e.preventDefault();const a=$('#mcMin').value.trim()===''?0:parseMc($('#mcMin').value),b=parseMc($('#mcMax').value);if(a==null||!b||b<=a){toast('Enter a max bigger than the min, e.g. 0 to 10k');return}S.min=a;S.max=b;put('settings',S);fillSettings();renderChips();renderScan();toast(`Showing ${usd(a)} to ${usd(b)}`)};
 function renderScan(){fillMc();const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,curve:p=>curveOf(p)??-1,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
-  const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;if(scan.plat!=='all'&&platformOf(p)!==scan.plat)return false;if(scan.hideDump&&isDumped(p))return false;const pd=scan.paid.has(p.baseToken.address);if(scan.src==='paid'&&!pd)return false;if(scan.src==='free'&&pd)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='near'){const c=curvePct(p);return c!=null&&c>=80}if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
+  const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;if(scan.plat!=='all'&&platformOf(p)!==scan.plat)return false;p._j=judge(cheapSignals(p));if(scan.hideDump&&p._j.hide)return false;const pd=scan.paid.has(p.baseToken.address);if(scan.src==='paid'&&!pd)return false;if(scan.src==='free'&&pd)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='near'){const c=curvePct(p);return c!=null&&c>=80}if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
   $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p,{paid:scan.paid.has(p.baseToken.address)})).join(''):`<div class="empty">No fresh tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
 async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
   try{const gt=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
