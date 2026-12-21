@@ -492,8 +492,8 @@ function hourSignals(d,p){const r=[];if(!d||d.length<12)return r;const k=(mcOf(p
   const last=d.slice(-72),fl=Math.min(...last.map(x=>x.l)),now=d[d.length-1].c;if(now>fl*1.15){const ft=last.find(x=>x.l===fl).t;r.push({w:0,k:'floor',t:`Up ${Math.round((now/fl-1)*100)}% from its 3-day floor of ${mc(fl)} (${when(ft)})`})}
   return r}
 async function chartCheck(addr,p){const box=$('#ladBox');if(!box||!p)return;if(!box.innerHTML)box.innerHTML='<div class="loading">Checking the chart for ladders and fake volume…</div>';
-  const [cd,hd,cw]=await Promise.all([candles(p),candlesHour(p),copyWar(p).catch(()=>null)]);if(curTok!==addr||!$('#ladBox'))return;const J=judge([...cheapSignals(p),...chartSignals(cd),...hourSignals(hd,p),...(cw?[{w:cw.good?0:2,k:'cw',t:cw.t}]:[])]);
-  $('#ladBox').innerHTML=`<h3 style="margin-bottom:6px">Chart check <span class="pill ${judgeCls(J.lvl)}">${J.lvl}</span></h3>${J.list.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${J.list.map(x=>`<span class="pill ${x.w>=2?'r':x.w>=1?'y':'g'}">${esc(x.t)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No ladder, fake-volume or dump pattern in the last 4 days.</p>'}${cd?'':'<div class="note">Minute candles aren\'t available for this pool, so only trade counts were checked.</div>'}`}
+  const [cd,hd,cw]=await Promise.all([candles(p),candlesHour(p),copyWar(p).catch(()=>null)]);if(curTok!==addr||!$('#ladBox'))return;const J=judge([...cheapSignals(p),...chartSignals(cd),...hourSignals(hd,p),...(cw?[{w:cw.good?0:2,k:'cw',t:cw.t,lead:cw.good?null:cw.lead.a}]:[])]);
+  $('#ladBox').innerHTML=`<h3 style="margin-bottom:6px">Chart check <span class="pill ${judgeCls(J.lvl)}">${J.lvl}</span></h3>${J.list.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${J.list.map(x=>`<span class="pill ${x.w>=2?'r':x.w>=1?'y':'g'}">${esc(x.t)}</span>${x.lead?leadLink(x.lead):''}`).join('')}</div>`:'<p class="up" style="margin:0">No ladder, fake-volume or dump pattern in the last 4 days.</p>'}${cd?'':'<div class="note">Minute candles aren\'t available for this pool, so only trade counts were checked.</div>'}`}
 /* early entry: Pump.fun coins in the low-mcap zone waking up before the god candle */
 const EARLY={min:get('eMin',12000),max:get('eMax',40000),sent:get('earlySent',{}),rows:[]};
 function earlyScore(p){const mc=mcOf(p)||0;if(!p||!isPumpTok(p)||mc<EARLY.min||mc>EARLY.max)return null;
@@ -898,7 +898,7 @@ async function watchVerdict(w,p){const a=w.addr;if(!p)return null;const c=WV[a];
     if(ins>50)bad.push(`${ins} linked insider wallets`);else if(ins>5)warn.push(`${ins} linked insider wallets`);else if(rc.graphInsidersDetected===0)good.push('No linked insiders');
     if(hn!=null){if(hn<50)bad.push(`Only ${hn} holders`);else if(hn>=1000)good.push(`${hn.toLocaleString()} holders`)}}
   const liq=p.liquidity?.usd;if(!onCurve(p)&&liq!=null&&liq<3000)bad.push(`Liquidity only ${usd(liq)}`);
-  if(cw)(cw.good?good:bad).push(cw.t);
+  if(cw)(cw.good?good:bad).push(cw.good?cw.t:{t:cw.t,a:cw.lead.a});
   const J=judge([...cheapSignals(p),...hourSignals(hd,p)]);for(const x of J.list){if(x.w>=3||x.rug)bad.push(x.t);else if(x.w>=2)warn.push(x.t);else if(x.k==='floor')good.push(x.t)}
   const v=p.volume||{},t1h=p.txns?.h1||{};if((v.h6||0)>10000&&(v.h1||0)<0.05*(v.h6||0))warn.push(`Volume dying: ${usd(v.h1)} in the last hour vs ${usd(v.h6)} in 6h`);
   if(hd&&hd.length>8){const k=(mcOf(p)||0)/(+p.priceUsd||1),last=hd.slice(-24);let jump=null;for(let i=1;i<last.length;i++){const base=Math.min(...last.slice(Math.max(0,i-6),i).map(x=>x.c));if(last[i].c/base>=2){jump={i,base,peak:Math.max(...last.slice(i).map(x=>x.c))};break}}
@@ -906,9 +906,11 @@ async function watchVerdict(w,p){const a=w.addr;if(!p)return null;const c=WV[a];
   if((t1h.buys||0)+(t1h.sells||0)>=20&&(t1h.sells||0)>2*(t1h.buys||1))warn.push(`Sellers in control: ${t1h.buys||0} buys vs ${t1h.sells} sells in 1h`);
   const lvl=bad.length?'Avoid':good.length>=3&&!warn.length?'Good':good.length>=2&&warn.length<=1?'Promising':'Mixed';
   const res={lvl,bad,warn,good};WV[a]={t:Date.now(),v:res};return res}
+const leadLink=a=>a?` <a href="#" data-a="${esc(a)}" style="text-decoration:underline;font-weight:700">→ open leader</a>`:'';
+const vT=x=>typeof x==='string'?esc(x):esc(x.t)+leadLink(x.a);const vS=x=>typeof x==='string'?x:x.t;
 const vCls=l=>l==='Avoid'?'r':l==='Good'?'g':l==='Promising'?'g':'y';
 function verdictHtml(V){if(!V)return'<br><small class="mute">Checking verdict…</small>';
-  return`<div style="margin-top:4px"><span class="pill ${vCls(V.lvl)}">${V.lvl}</span> ${[...V.bad.map(t=>`<small class="down">✗ ${esc(t)}</small>`),...V.warn.map(t=>`<small class="warn">! ${esc(t)}</small>`),...V.good.map(t=>`<small class="up">✓ ${esc(t)}</small>`)].join(' · ')}</div>`}
+  return`<div style="margin-top:4px"><span class="pill ${vCls(V.lvl)}">${V.lvl}</span> ${[...V.bad.map(t=>`<small class="down">✗ ${vT(t)}</small>`),...V.warn.map(t=>`<small class="warn">! ${vT(t)}</small>`),...V.good.map(t=>`<small class="up">✓ ${vT(t)}</small>`)].join(' · ')}</div>`}
 async function refreshWatch(){const boxes=[$('#watchBox'),$('#watchFull')];if(!watch.length){boxes.forEach(b=>b.innerHTML='<div class="empty">Empty. Tap ☆ on any token to add it.</div>');return}
   const m=await dsTokens(watch.map(w=>w.addr));
   const html=watch.map((w,i)=>{const p=m[w.addr];const mc=mcOf(p);if(mc&&!w.addMc){w.addLate=!w.addT;w.addMc=mc;w.addT=w.addT||Date.now()}
@@ -919,8 +921,8 @@ async function refreshWatch(){const boxes=[$('#watchBox'),$('#watchFull')];if(!w
   boxes.forEach(b=>b.innerHTML=html);put('watch',watch);
   if(!refreshWatch.busy){refreshWatch.busy=true;let changed=false;await runPool(watch.filter(w=>m[w.addr]),2,async w=>{const old=w.v?.lvl;const V=await watchVerdict(w,m[w.addr]);if(!V)return;
       const fresh=!w.v;if(JSON.stringify(V)!==JSON.stringify(w.v))changed=true;w.v=V;
-      if(fresh&&w.wantVerdict){w.wantVerdict=false;addAlert(`Verdict on ${w.label}: ${V.lvl}`,[...V.bad,...V.warn,...V.good].slice(0,4).join(' · '))}
-      else if(old&&old!==V.lvl&&(V.lvl==='Avoid'||old==='Avoid'))addAlert(`${w.label} verdict changed: ${old} → ${V.lvl}`,[...V.bad,...V.warn,...V.good].slice(0,3).join(' · '))});
+      if(fresh&&w.wantVerdict){w.wantVerdict=false;addAlert(`Verdict on ${w.label}: ${V.lvl}`,[...V.bad,...V.warn,...V.good].slice(0,4).map(vS).join(' · '))}
+      else if(old&&old!==V.lvl&&(V.lvl==='Avoid'||old==='Avoid'))addAlert(`${w.label} verdict changed: ${old} → ${V.lvl}`,[...V.bad,...V.warn,...V.good].slice(0,3).map(vS).join(' · '))});
     refreshWatch.busy=false;if(changed){put('watch',watch);refreshWatch()}}}
 $('#wlForm').onsubmit=async e=>{e.preventDefault();const a=$('#wlAddr').value.trim();if(!isAddr(a)){toast('Paste a Solana token address');return}
   if(watch.some(w=>w.addr===a)){toast('Already on your watchlist');return}const m=await dsTokens([a]);toggleWatch(a,m[a]?.baseToken?.symbol);$('#wlAddr').value=''};
@@ -1255,7 +1257,7 @@ async function studyCoin(a){if(!isAddr(a)){toast('Paste a Solana token address')
     const KA=rc?.knownAccounts||{},real=(rc?.topHolders||[]).filter(h=>{const kk=KA[h.owner]||KA[h.address];return!(kk&&/AMM|LP|POOL|LOCKER/i.test(kk.type||''))});
     const chartOk=!!(day1.length||life.length||life2.length);const st={chartOk,a,sym:main.baseToken.symbol,name:main.baseToken.name,img:main.info?.imageUrl||'',studied:Date.now(),launch,plat:platformOf(main),dev:rc?.creator||null,devToks:(rc?.creatorTokens||[]).length,
       holders:rc?.totalHolders??null,top1:+(real[0]?.pct||0),top10:+real.slice(0,10).reduce((s2,h)=>s2+(+h.pct||0),0).toFixed(1),ins:rc?.graphInsidersDetected??null,socials:(main.info?.socials||[]).length,paid:!!(main.info?.imageUrl),
-      cw:cw?.t||null,path,x:X?+X.toFixed(1):null,outcome:X==null?'Meh':X>=5?'Winner':X<2?'Dud':'Meh',early:eb.list||[],earlyFull:!!eb.full,earlyErr:eb.err||null};
+      cw:cw?.t||null,cwLead:cw&&!cw.good?cw.lead.a:null,path,x:X?+X.toFixed(1):null,outcome:X==null?'Meh':X>=5?'Winner':X<2?'Dud':'Meh',early:eb.list||[],earlyFull:!!eb.full,earlyErr:eb.err||null};
     studies=[st,...studies.filter(x=>x.a!==a)].slice(0,150);put('studies',studies);renderLab();
     addAlert(`🔬 Studied ${st.sym}: ${chartOk?st.outcome:'chart unavailable, tap ⟳ later'}${st.x?` (${st.x}× from base)`:''}`,`${st.early.length} early buyers saved${eb.err?' (blockchain read failed: add a Helius link in Your rules)':''}. See More → Study lab.`)}
   catch(e){toast('Study failed: '+(e?.message||e))}finally{studyCoin.busy=false}}
@@ -1266,7 +1268,7 @@ function renderLab(){if(!$('#labList'))return;$('#labCount').textContent=studies
     return`<div class="li" style="align-items:flex-start"><div data-a="${esc(s2.a)}" style="cursor:pointer">${avatar({info:{imageUrl:s2.img}},s2.sym)}</div><div class="grow">
       <b>${esc(s2.sym)}</b> <button class="pill ${oc}" data-outcome="${i}" title="Tap to change" style="border:0;cursor:pointer">${s2.outcome}${s2.x?' · '+s2.x+'×':''}</button> <span class="pill n">${esc(s2.plat||'')}</span> <small>launched ${ago(Date.now()-s2.launch)} ago</small><br>
       <small>${P.launchMc?`Launched ~${usd(P.launchMc)} · `:''}${P.baseMc?`Base ${usd(P.baseMc)}`:''}${P.quietMin?` for ${P.quietMin>=120?Math.round(P.quietMin/60)+'h':P.quietMin+'m'}`:''}${P.jumpX?` → jumped ${P.jumpX}× to ${usd(P.jumpMc)}`:' · no clear jump'}${P.peakMc?` → peak ${usd(P.peakMc)} after ${P.hoursToPeak}h`:''} → now ${usd(P.nowMc)}${P.fromPeak!=null?` (−${Math.round(P.fromPeak*100)}% from peak)`:''}${s2.chartOk===false?' <span class="warn">· Chart data was busy: tap ⟳ to retry</span>':''}</small><br>
-      <small class="mute">${s2.holders!=null?s2.holders.toLocaleString()+' holders · ':''}top holder ${s2.top1.toFixed(1)}% · top 10 ${s2.top10}%${s2.ins!=null?` · ${s2.ins} insiders`:''} · dev launched ${s2.devToks} coins · ${s2.socials} socials${s2.cw?' · '+esc(s2.cw):''}</small>
+      <small class="mute">${s2.holders!=null?s2.holders.toLocaleString()+' holders · ':''}top holder ${s2.top1.toFixed(1)}% · top 10 ${s2.top10}%${s2.ins!=null?` · ${s2.ins} insiders`:''} · dev launched ${s2.devToks} coins · ${s2.socials} socials${s2.cw?' · '+esc(s2.cw)+leadLink(s2.cwLead):''}</small>
       <details style="margin-top:4px"><summary class="mute" style="cursor:pointer;font-size:12px">${s2.early.length} first buyers${s2.earlyErr?` (${esc(s2.earlyErr)})`:''}</summary>${s2.early.map(b=>`<div class="chk" style="font-size:12px"><span>${b.w===s2.dev?'<span class="pill p">Dev</span> ':''}<a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(b.w)}" target="_blank" rel="noopener">${esc(kolOf(b.w)||short(b.w))}</a> <span class="mute">${b.sec!=null?'+'+(b.sec<120?b.sec+'s':Math.round(b.sec/60)+'m'):''} · ${b.pct}%</span></span>${trackBtn(b.w,'Early '+s2.sym)}</div>`).join('')||'<div class="empty">No buyers read. Add a Helius link in Your rules and study again.</div>'}</details></div>
       <div style="display:flex;flex-direction:column;gap:4px"><button class="x" data-restudy="${esc(s2.a)}">⟳</button><button class="x" data-unstudy="${i}">✕</button></div></div>`}).join(''):'<div class="empty">No studies yet. Tap 🔬 on a watchlist coin or a token page, or paste an address above. Study winners and duds: the lab compares them.</div>';
   const R=labRepeat();
