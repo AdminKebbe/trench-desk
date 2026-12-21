@@ -470,9 +470,19 @@ function ladTags(p){const J=p?._j;if(!J||J.lvl==='Clean'||(J.lvl==='Rug'&&isDump
 async function runPool(items,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const x=items[i++];try{await fn(x)}catch(e){}}}))}
 async function deepCheck(rows){await runPool(rows,4,async p=>{const cheap=cheapSignals(p);if(judge(cheap).hide){p._j=judge(cheap);return}
   const [cd,rc]=await Promise.all([candles(p),rcSum(p.baseToken.address)]);p._j=judge([...cheap,...chartSignals(cd),...rcSignals(rc,p)])})}
+async function candlesHour(p){const pa=p?.pairAddress;if(!pa)return null;const c=LAD.h?.[pa];if(c&&Date.now()-c.t<600000)return c.d;LAD.h=LAD.h||{};
+  try{const r=await j(`https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pa)}/ohlcv/hour?aggregate=1&limit=96&currency=usd&token=base`,{},10000);
+    const d=(r?.data?.attributes?.ohlcv_list||[]).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})).filter(x=>x.o>0).sort((a,b)=>a.t-b.t);LAD.h[pa]={t:Date.now(),d};return d}catch(e){return null}}
+function hourSignals(d,p){const r=[];if(!d||d.length<12)return r;const k=(mcOf(p)||0)/(+p.priceUsd||1),mc=x=>usd(x*k),when=t=>new Date(t*1000).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  let ev=null;for(let j=3;j<d.length;j++){const lo=Math.min(...d.slice(Math.max(0,j-6),j).map(x=>x.l));if(d[j].h/lo<1.4)continue;
+    const after=d.slice(j+1,j+13);if(!after.length)continue;const dl=Math.min(...after.map(x=>x.l));if(dl>d[j].h*.7)continue;
+    ev={t:d[j].t,up:d[j].h/lo-1,peak:d[j].h,lo,dn:1-dl/d[j].h,hrs:after.findIndex(x=>x.l===dl)+1}}
+  if(ev)r.push({w:Date.now()/1000-ev.t<72*3600?2:1,k:'pnd',t:`Pump & dump ${when(ev.t)}: +${Math.round(ev.up*100)}% from ${mc(ev.lo)} to ${mc(ev.peak)}, then −${Math.round(ev.dn*100)}% within ${ev.hrs}h`});
+  const last=d.slice(-72),fl=Math.min(...last.map(x=>x.l)),now=d[d.length-1].c;if(now>fl*1.15){const ft=last.find(x=>x.l===fl).t;r.push({w:0,k:'floor',t:`Up ${Math.round((now/fl-1)*100)}% from its 3-day floor of ${mc(fl)} (${when(ft)})`})}
+  return r}
 async function chartCheck(addr,p){const box=$('#ladBox');if(!box||!p)return;if(!box.innerHTML)box.innerHTML='<div class="loading">Checking the chart for ladders and fake volume…</div>';
-  const cd=await candles(p);if(curTok!==addr||!$('#ladBox'))return;const J=judge([...cheapSignals(p),...chartSignals(cd)]);
-  $('#ladBox').innerHTML=`<h3 style="margin-bottom:6px">Chart check <span class="pill ${judgeCls(J.lvl)}">${J.lvl}</span></h3>${J.list.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${J.list.map(x=>`<span class="pill ${x.w>=2?'r':'y'}">${esc(x.t)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No ladder, fake-volume or dump pattern in the last 90 minutes.</p>'}${cd?'':'<div class="note">Minute candles aren\'t available for this pool, so only trade counts were checked.</div>'}`}
+  const [cd,hd]=await Promise.all([candles(p),candlesHour(p)]);if(curTok!==addr||!$('#ladBox'))return;const J=judge([...cheapSignals(p),...chartSignals(cd),...hourSignals(hd,p)]);
+  $('#ladBox').innerHTML=`<h3 style="margin-bottom:6px">Chart check <span class="pill ${judgeCls(J.lvl)}">${J.lvl}</span></h3>${J.list.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${J.list.map(x=>`<span class="pill ${x.w>=2?'r':x.w>=1?'y':'g'}">${esc(x.t)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No ladder, fake-volume or dump pattern in the last 4 days.</p>'}${cd?'':'<div class="note">Minute candles aren\'t available for this pool, so only trade counts were checked.</div>'}`}
 /* early entry: Pump.fun coins in the low-mcap zone waking up before the god candle */
 const EARLY={min:get('eMin',12000),max:get('eMax',40000),sent:get('earlySent',{}),rows:[]};
 function earlyScore(p){const mc=mcOf(p)||0;if(!p||!isPumpTok(p)||mc<EARLY.min||mc>EARLY.max)return null;
@@ -797,7 +807,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
     <div class="stat"><span>Tax</span><b class="num ${(rep.transferFee?.pct||0)>0?'down':''}">${(rep.transferFee?.pct||0)}%</b></div>
     <div class="stat"><span>Launchpad</span><b style="font-size:13px">${esc(rep.launchpad?.name||'–')}</b></div>
   </div>`:'';
-  out.innerHTML=`<div class="tokbar"><div class="thead">${avatar(p,sym)}<div style="flex:1;min-width:180px"><h2>${esc(sym)} <span class="mute" style="font-weight:500;font-size:15px">${esc(name)}</span> ${p?platTag(p):''}</h2><div class="addr">${esc(addr)}</div></div>
+  const H=`<div class="tokbar"><div class="thead">${avatar(p,sym)}<div style="flex:1;min-width:180px"><h2>${esc(sym)} <span class="mute" style="font-weight:500;font-size:15px">${esc(name)}</span> ${p?platTag(p):''}</h2><div class="addr">${esc(addr)}</div></div>
    <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:700">${usd(mc)}</div><div class="mute" style="font-size:12px">market cap · ${pct(p?.priceChange?.h24)} 24h</div></div>
    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><a class="buy" href="https://gmgn.ai/sol/token/${encodeURIComponent(addr)}" target="_blank" rel="noopener">⚡ Buy on GMGN</a><button class="g" id="tokRefresh" title="Refresh this token">⟳ Refresh</button><button class="${inW?'g':''}" id="addWatch">${inW?'★ On watchlist':'☆ Watchlist'}</button><button class="g" id="addPf">+ Portfolio</button></div></div></div>
   <div class="card" style="margin-top:8px">
@@ -831,7 +841,13 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
     <div class="card"><h3>Dev wallet</h3>${rep?.creator?`<div class="chk"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">${esc(short(rep.creator))}</a><span class="mute">holds ${esc(Number(rep.creatorBalance||0).toLocaleString())}</span></div>${devRisk.length?devRisk.map(r=>`<p class="down" style="font-size:13px">${esc(r.name)}: ${esc(r.description||'')}</p>`).join(''):'<p class="up" style="font-size:13px;margin:8px 0 0">No bad dev history flagged by RugCheck.</p>'}${follows[rep.creator]?`<p style="font-size:13px;color:#b3a8ff"><b>You follow this dev</b>${follows[rep.creator].from?' (from '+esc(follows[rep.creator].from)+')':''}.</p>`:''}${ruggers[rep.creator]?`<p class="down" style="font-size:13px"><b>On your rugger list:</b> ${ruggers[rep.creator].tokens.map(t=>esc(t.sym||short(t.mint))+' ('+esc(t.why)+')').join(', ')}</p>`:''}${devPct===0?'<p style="font-size:13px;margin:6px 0 0;color:#b3a8ff">Dev has sold out. They can no longer dump on holders; many traders wait for this before buying.</p>':''}${(rep.creatorTokens||[]).length?`<p style="font-size:13px;margin:8px 0 4px"><b>${rep.creatorTokens.length}</b> other tokens by this dev:</p>${rep.creatorTokens.slice(0,6).map(t=>`<div class="chk"><a href="#" data-a="${esc(t.mint||'')}">${esc(short(t.mint||''))}</a><span class="num mute">${t.marketCap!=null?usd(t.marketCap):''}</span></div>`).join('')}`:''}<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><a class="btn g" href="https://gmgn.ai/sol/address/${encodeURIComponent(rep.creator)}" target="_blank" rel="noopener">Dev on GMGN</a><button class="${follows[rep.creator]?'':'g'}" id="followBtn" ${follows[rep.creator]?'':'style="color:#b3a8ff"'}>${follows[rep.creator]?'★ Following dev':'☆ Follow dev'}</button>${ruggers[rep.creator]?`<button class="g" id="unflagBtn">Remove from rugger list</button>`:`<button class="g" id="flagBtn" style="color:var(--down)">Flag dev as rugger</button>`}</div>`:'<div class="empty">Dev wallet not found.</div>'}</div>
    </div>
   </div>`;
-  if(keepChart&&$('#chartFrame'))$('#chartFrame').replaceWith(keepChart);
+  /* quiet refresh: swap everything except the chart card, so the chart never reloads and you keep your view */
+  const oldCC=quiet&&$('#chartCard');const oldLad=$('#ladBox')?.innerHTML||'';
+  if(oldCC){const tmp=document.createElement('div');tmp.innerHTML=H;const nk=[...tmp.children],ok=[...out.children];
+    if(nk.length===ok.length&&ok[nk.findIndex(n=>n.id==='chartCard')]===oldCC)nk.forEach((n,i)=>{if(n.id!=='chartCard')out.replaceChild(n,ok[i])});else out.innerHTML=H}
+  else out.innerHTML=H;
+  if(oldLad&&$('#ladBox')&&!$('#ladBox').innerHTML)$('#ladBox').innerHTML=oldLad;
+  if(keepChart&&$('#chartFrame')&&$('#chartFrame')!==keepChart)$('#chartFrame').replaceWith(keepChart);
   if(keepTweet){$('#tweetBox').replaceWith(keepTweet)}else renderTweet($('#tweetBox'),p?.info?.socials,addr);
   if(quiet)scrollTo(0,sy);
   $('#tokRefresh').onclick=()=>lookup(addr,true);chartCheck(addr,p);
