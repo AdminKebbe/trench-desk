@@ -478,7 +478,7 @@ function hourSignals(d,p){const r=[];if(!d||d.length<12)return r;const k=(mcOf(p
   let ev=null;for(let j=3;j<d.length;j++){const lo=Math.min(...d.slice(Math.max(0,j-6),j).map(x=>x.l));if(d[j].h/lo<1.4)continue;
     const after=d.slice(j+1,j+13);if(!after.length)continue;const dl=Math.min(...after.map(x=>x.l));if(dl>d[j].h*.7)continue;
     ev={t:d[j].t,up:d[j].h/lo-1,peak:d[j].h,lo,dn:1-dl/d[j].h,hrs:after.findIndex(x=>x.l===dl)+1}}
-  if(ev)r.push({w:Date.now()/1000-ev.t<72*3600?2:1,k:'pnd',t:`Pump & dump ${when(ev.t)}: +${Math.round(ev.up*100)}% from ${mc(ev.lo)} to ${mc(ev.peak)}, then −${Math.round(ev.dn*100)}% within ${ev.hrs}h`});
+  if(ev)r.push({w:Date.now()/1000-ev.t<24*3600?2:1,k:'pnd',t:`Pump & dump ${when(ev.t)}: +${Math.round(ev.up*100)}% from ${mc(ev.lo)} to ${mc(ev.peak)}, then −${Math.round(ev.dn*100)}% within ${ev.hrs}h`});
   const last=d.slice(-72),fl=Math.min(...last.map(x=>x.l)),now=d[d.length-1].c;if(now>fl*1.15){const ft=last.find(x=>x.l===fl).t;r.push({w:0,k:'floor',t:`Up ${Math.round((now/fl-1)*100)}% from its 3-day floor of ${mc(fl)} (${when(ft)})`})}
   return r}
 async function chartCheck(addr,p){const box=$('#ladBox');if(!box||!p)return;if(!box.innerHTML)box.innerHTML='<div class="loading">Checking the chart for ladders and fake volume…</div>';
@@ -902,8 +902,8 @@ async function watchVerdict(w,p){const a=w.addr;if(!p)return null;const c=WV[a];
   if(cw)(cw.good?good:bad).push(cw.t);
   const J=judge([...cheapSignals(p),...hourSignals(hd,p)]);for(const x of J.list){if(x.w>=3||x.rug)bad.push(x.t);else if(x.w>=2)warn.push(x.t);else if(x.k==='floor')good.push(x.t)}
   const v=p.volume||{},t1h=p.txns?.h1||{};if((v.h6||0)>10000&&(v.h1||0)<0.05*(v.h6||0))warn.push(`Volume dying: ${usd(v.h1)} in the last hour vs ${usd(v.h6)} in 6h`);
-  if(hd&&hd.length>8){const k=(mcOf(p)||0)/(+p.priceUsd||1),last=hd.slice(-24);let jump=null;for(let i=1;i<last.length;i++){const base=Math.min(...last.slice(Math.max(0,i-6),i).map(x=>x.l));if(last[i].h/base>=2){jump={i,base,peak:Math.max(...last.slice(i).map(x=>x.h))};break}}
-    if(jump&&last.length-jump.i>=3){const lowAfter=Math.min(...last.slice(jump.i+1).map(x=>x.l));if(lowAfter>=jump.peak*0.75)good.push(`Holding its jump: ${usd(jump.base*k)} → ${usd(jump.peak*k)}, lows stayed above ${usd(lowAfter*k)}`);else if(lowAfter<=jump.base*1.3)bad.push('Gave back its whole jump')}}
+  if(hd&&hd.length>8){const k=(mcOf(p)||0)/(+p.priceUsd||1),last=hd.slice(-24);let jump=null;for(let i=1;i<last.length;i++){const base=Math.min(...last.slice(Math.max(0,i-6),i).map(x=>x.c));if(last[i].c/base>=2){jump={i,base,peak:Math.max(...last.slice(i).map(x=>x.c))};break}}
+    if(jump&&last.length-jump.i>=3){const lowAfter=Math.min(...last.slice(jump.i+1).map(x=>x.c));if(lowAfter>=jump.peak*0.75)good.push(`Holding its jump: ${usd(jump.base*k)} → ${usd(jump.peak*k)}, lows stayed above ${usd(lowAfter*k)}`);else if(lowAfter<=jump.base*1.3)bad.push('Gave back its whole jump')}}
   if((t1h.buys||0)+(t1h.sells||0)>=20&&(t1h.sells||0)>2*(t1h.buys||1))warn.push(`Sellers in control: ${t1h.buys||0} buys vs ${t1h.sells} sells in 1h`);
   const lvl=bad.length?'Avoid':good.length>=3&&!warn.length?'Good':good.length>=2&&warn.length<=1?'Promising':'Mixed';
   const res={lvl,bad,warn,good};WV[a]={t:Date.now(),v:res};return res}
