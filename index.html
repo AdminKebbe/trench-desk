@@ -285,7 +285,15 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 
 <section data-v="more">
   <div class="chips" style="margin-bottom:8px"><a class="chip" href="#news" style="display:inline-flex;align-items:center">News</a><a class="chip" href="#wallets" style="display:inline-flex;align-items:center">Wallet tracker</a><a class="chip" href="#token" style="display:inline-flex;align-items:center">Token lookup</a></div>
-  <div class="hd"><h2>Journal</h2></div>
+  <div class="hd"><h2>🔬 Study lab</h2><span class="mute" style="font-size:12px">Study coins after they run; find the wallets that keep getting in early</span></div>
+  <form id="labForm" class="card" style="display:flex;gap:8px;flex-wrap:wrap"><input id="labAddr" placeholder="Token address (CA) to study" style="flex:1 1 300px" autocomplete="off" spellcheck="false"><button>🔬 Study coin</button></form>
+  <div class="grid" style="margin-top:12px">
+    <div class="card"><h3>Repeat early wallets <span class="pill g">snipe signal</span></h3><div id="labRepeat"></div></div>
+    <div class="card"><h3>What winners have in common</h3><div id="labPrint"></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3>Studied coins <span class="pill n" id="labCount"></span></h3><div id="labList"></div></div>
+  <p class="note">Studies read the coin's first-day chart and its first buyers straight from the blockchain. A free Helius link in Your rules below makes this faster and more reliable. Saved in this browser only.</p>
+  <div class="hd" style="margin-top:24px"><h2>Journal</h2></div>
   <form id="jForm" class="card" style="display:flex;gap:8px;flex-wrap:wrap">
     <input id="jTok" placeholder="Token" style="flex:1 1 120px" required>
     <input id="jIn" type="number" step="0.01" min="0" placeholder="SOL in" style="flex:1 1 90px" required>
@@ -386,7 +394,7 @@ const VIEWS=[...NAV.map(n=>n[0]),'coin'];
 function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';if(typeof gClose==='function')gClose();
   document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('cur',s.dataset.v===v));
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('cur',a.dataset.k===v));
-  if(v==='trenches'){if(!scan.loaded)scanNow()}if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='markets'){cgTabs();loadMarkets();cgGlobal()}if(v==='coin'&&!curCoin)location.hash='markets';if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
+  if(v==='trenches'){if(!scan.loaded)scanNow()}if(v==='news'&&!newsLoaded)loadNews();if(v==='wallets')renderWallets();if(v==='markets'){cgTabs();loadMarkets();cgGlobal()}if(v==='coin'&&!curCoin)location.hash='markets';if(v==='more')renderLab();if(v==='list'){renderPortfolio();if(!loadMyWallet.done){loadMyWallet.done=1;loadMyWallet()}}scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 /* data */
@@ -810,7 +818,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   </div>`:'';
   const H=`<div class="tokbar"><div class="thead">${avatar(p,sym)}<div style="flex:1;min-width:180px"><h2>${esc(sym)} <span class="mute" style="font-weight:500;font-size:15px">${esc(name)}</span> ${p?platTag(p):''}</h2><div class="addr">${esc(addr)}</div></div>
    <div style="text-align:right"><div class="num" style="font-size:22px;font-weight:700">${usd(mc)}</div><div class="mute" style="font-size:12px">market cap · ${pct(p?.priceChange?.h24)} 24h</div></div>
-   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><a class="buy" href="https://gmgn.ai/sol/token/${encodeURIComponent(addr)}" target="_blank" rel="noopener">⚡ Buy on GMGN</a><button class="g" id="tokRefresh" title="Refresh this token">⟳ Refresh</button><button class="${inW?'g':''}" id="addWatch">${inW?'★ On watchlist':'☆ Watchlist'}</button><button class="g" id="addPf">+ Portfolio</button></div></div></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><a class="buy" href="https://gmgn.ai/sol/token/${encodeURIComponent(addr)}" target="_blank" rel="noopener">⚡ Buy on GMGN</a><button class="g" id="tokRefresh" title="Refresh this token">⟳ Refresh</button><button class="${inW?'g':''}" id="addWatch">${inW?'★ On watchlist':'☆ Watchlist'}</button><button class="g" id="addPf">+ Portfolio</button><button class="g" id="studyBtn" title="Save this coin's launch fingerprint and first buyers">🔬 Study</button></div></div></div>
   <div class="card" style="margin-top:8px">
    <form id="pfQuick" hidden style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="pfqSol" type="number" step="0.01" min="0" placeholder="SOL invested" style="flex:1 1 110px" required><input id="pfqMc" placeholder="Entry mcap (blank = ${usd(mc)})" style="flex:1 1 180px"><button>Save position</button></form>
    <div class="mute" style="font-size:12px;margin-top:6px" id="tokUpd">Updated ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}${S.auto!==false?' · auto-refresh every 30s':''}</div>
@@ -858,6 +866,7 @@ async function lookup(addr,quiet){const out=$('#lookOut');if(!isAddr(addr)){out.
   $('#flagBtn')&&($('#flagBtn').onclick=()=>{flagDev(rep.creator,{mint:addr,sym,why:'flagged by you',manual:true,t:Date.now()});toast('Dev added to your rugger list');lookup(addr)});
   $('#unflagBtn')&&($('#unflagBtn').onclick=()=>{unflagDev(rep.creator);toast('Dev removed from your list');lookup(addr)});
   $('#addWatch').onclick=()=>{toggleWatch(addr,sym);const on=watch.some(w=>w.addr===addr);$('#addWatch').textContent=on?'★ On watchlist':'☆ Watchlist';$('#addWatch').className=on?'g':''};
+  $('#studyBtn').onclick=()=>studyCoin(addr);
   $('#addPf').onclick=()=>{const f=$('#pfQuick');f.hidden=!f.hidden;if(!f.hidden)$('#pfqSol').focus()};
   $('#pfQuick').onsubmit=e=>{e.preventDefault();addPosition(addr,sym,+$('#pfqSol').value,parseMc($('#pfqMc').value)||mc);$('#pfQuick').hidden=true}}
 
@@ -916,7 +925,7 @@ async function refreshWatch(){const boxes=[$('#watchBox'),$('#watchFull')];if(!w
     const sinceTxt=w.addMc&&mc?`<br><small>${w.addLate?'Tracking since':'Added at'} <b class="num" style="color:var(--ink)">${usd(w.addMc)}</b> · ${ago(Date.now()-(w.addT||Date.now()))} ago → now <b class="num" style="color:var(--ink)">${usd(mc)}</b> ${pct((mc/w.addMc-1)*100)}</small>`:'';
     for(const t of S.targets){if(mc&&mc>=t&&!w.hit.includes(t)){w.hit.push(t);addAlert(`${w.label} hit ${usd(t)} market cap`,`Now ${usd(mc)}. Time to think about taking profit.`)}}
     const next=S.targets.find(t=>!w.hit.includes(t));const prog=next&&mc?Math.min(100,Math.round(mc/next*100)):100;
-    return`<div class="li"><div data-a="${esc(w.addr)}" style="display:flex;gap:10px;align-items:center;flex:1;cursor:pointer">${avatar(p,w.label)}<div class="grow"><b>${esc(w.label)}</b> ${pct(p?.priceChange?.h24)}<br><small>${usd(mc)} → ${next?usd(next):'all targets hit'}</small>${sinceTxt}${p?verdictHtml(w.v):''}<div class="bs" style="background:var(--hover)"><i style="width:${prog}%"></i></div></div></div><button class="star on" data-star="${esc(w.addr)}" aria-label="Remove ${esc(w.label)} from watchlist">★</button></div>`}).join('');
+    return`<div class="li"><div data-a="${esc(w.addr)}" style="display:flex;gap:10px;align-items:center;flex:1;cursor:pointer">${avatar(p,w.label)}<div class="grow"><b>${esc(w.label)}</b> ${pct(p?.priceChange?.h24)}<br><small>${usd(mc)} → ${next?usd(next):'all targets hit'}</small>${sinceTxt}${p?verdictHtml(w.v):''}<div class="bs" style="background:var(--hover)"><i style="width:${prog}%"></i></div></div></div><button class="star on" data-star="${esc(w.addr)}" aria-label="Remove ${esc(w.label)} from watchlist">★</button><button class="star" data-study="${esc(w.addr)}" title="Study this coin" aria-label="Study ${esc(w.label)}" style="margin-left:4px">🔬</button></div>`}).join('');
   boxes.forEach(b=>b.innerHTML=html);put('watch',watch);
   if(!refreshWatch.busy){refreshWatch.busy=true;let changed=false;await runPool(watch.filter(w=>m[w.addr]),2,async w=>{const old=w.v?.lvl;const V=await watchVerdict(w,m[w.addr]);if(!V)return;
       const fresh=!w.v;if(JSON.stringify(V)!==JSON.stringify(w.v))changed=true;w.v=V;
@@ -1225,6 +1234,61 @@ async function walDetail(a,force){const box=$('#walDetail');walSel=a;const w=wal
    <h3 style="margin-top:14px">Recent buys and sells</h3>${R.trades.length?`<div class="tbl"><table><thead><tr><th>When</th><th>Type</th><th>Coin</th><th style="text-align:right">Paid / got</th><th style="text-align:right">Tokens</th><th style="text-align:right">Mcap then</th><th>From / to</th><th></th></tr></thead><tbody>${R.trades.slice(0,40).map(t=>{const mc=t.side==='Buy'||t.side==='Sell'?mcThen(t):null;return`<tr><td>${new Date(t.ts*1000).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}<br><small class="mute">${ago(Date.now()-t.ts*1000)} ago</small></td><td><span class="pill ${t.side==='Buy'?'g':t.side==='Sell'?'r':'y'}">${t.side}</span></td><td><a href="#" data-a="${esc(t.mint)}">${esc(symOf(t.mint))}</a></td><td class="num" style="text-align:right">${t.cur?amtTxt(t):'–'}</td><td class="num" style="text-align:right">${fmtTok(t.tok)}${(()=>{const sp=supOf(t.mint);return sp?`<br><small class="mute">${(Math.abs(t.tok)/sp*100).toFixed(2)}%</small>`:''})()}</td><td class="num" style="text-align:right">${mc?usd(mc):'–'}</td><td>${t.side==='Received'||t.side==='Sent'?`<small class="mute">${t.side==='Received'?'from':'to'}</small> ${peerTag(t.peer,null)}`:'<small class="mute">pool</small>'}</td><td><a href="https://solscan.io/tx/${encodeURIComponent(t.sig)}" target="_blank" rel="noopener">tx</a></td></tr>`}).join('')}</tbody></table></div>`:(R.spam?'<div class="empty warn">This wallet\'s history is flooded with other people\'s transactions (common for famous wallets), so its own trades are buried. Add a free Helius link in More → Your rules to filter them out.</div>':'<div class="empty">No token trades in the last 100 transactions.</div>')}
    <div class="note">${full?'Holdings read in full from your RPC link.':'Holdings rebuilt from recent transactions. Coins bought earlier and not touched since won\'t show; a free Helius link in More → Your rules shows everything.'} "Their entry" is the average market cap they paid, using today's SOL price. Tap a coin to open its checks.</div>`}
 async function rpc(method,params){const r=await j(S.rpc||'https://solana-rpc.publicnode.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})},15000);if(r.error)throw new Error(r.error.message);return r.result}
+/* 🔬 Study lab */
+let studies=get('studies',[]);
+const median=a=>{const b=a.filter(x=>x!=null&&!isNaN(x)).sort((x,y)=>x-y);return b.length?b[b.length>>1]:null};
+async function earlyBuyers(mint,maxPages=6){let before=null,all=[];
+  for(let i=0;i<maxPages;i++){const r=await rpc('getSignaturesForAddress',[mint,{limit:1000,...(before?{before}:{})}]);if(!r||!r.length)break;all=all.concat(r);before=r[r.length-1].signature;if(r.length<1000)break}
+  const full=all.length<maxPages*1000;const oldest=all.filter(x=>!x.err).reverse().slice(0,45);const t0=oldest[0]?.blockTime||null;const B=new Map();
+  await runPool(oldest,3,async sig=>{const tx=await rpc('getTransaction',[sig.signature,{encoding:'jsonParsed',maxSupportedTransactionVersion:0}]).catch(()=>null);if(!tx)return;
+    const pre=tx.meta?.preTokenBalances||[],post=tx.meta?.postTokenBalances||[];
+    for(const b of post){if(b.mint!==mint||!b.owner)continue;const was=+(pre.find(x=>x.accountIndex===b.accountIndex)?.uiTokenAmount?.uiAmount||0),d=+(b.uiTokenAmount?.uiAmount||0)-was;
+      if(d>0){const c=B.get(b.owner);B.set(b.owner,{w:b.owner,t:Math.min(c?.t??9e12,sig.blockTime||9e12),amt:(c?.amt||0)+d})}}});
+  const list=[...B.values()].filter(x=>x.amt<4e8).sort((a,b)=>a.t-b.t).slice(0,25).map(x=>({w:x.w,sec:t0?x.t-t0:null,pct:+(x.amt/1e7).toFixed(2)}));
+  return{list,full}}
+async function ohlcvPool(pa,tf,agg,limit,before){const r=await j(`https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(pa)}/ohlcv/${tf}?aggregate=${agg}&limit=${limit}&currency=usd&token=base${before?'&before_timestamp='+before:''}`,{},12000).catch(()=>null);
+  return(r?.data?.attributes?.ohlcv_list||[]).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})).filter(x=>x.o>0).sort((a,b)=>a.t-b.t)}
+async function studyCoin(a){if(!isAddr(a)){toast('Paste a Solana token address');return}if(studyCoin.busy){toast('Already studying a coin, one at a time');return}studyCoin.busy=true;toast('🔬 Studying… this takes up to a minute');
+  try{const pairs=(await j('https://api.dexscreener.com/tokens/v1/solana/'+a).catch(()=>[]))||[];if(!pairs.length){toast('Coin not found on DexScreener');return}
+    const main=[...pairs].sort((x,y)=>(y.liquidity?.usd||0)-(x.liquidity?.usd||0))[0],curve=pairs.find(x=>x.dexId==='pumpfun'),launch=Math.min(...pairs.map(x=>x.pairCreatedAt||9e15));
+    const k=(mcOf(main)||0)/(+main.priceUsd||1),M=x=>x*k,first=curve||main,lt=Math.floor(launch/1000);
+    const [rc,eb,cw,day1,life,life2]=await Promise.all([j(`https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(a)}/report`,{},15000).catch(()=>null),earlyBuyers(a).catch(e=>({err:String(e?.message||e)})),copyWar(main).catch(()=>null),
+      ohlcvPool(first.pairAddress,'minute',5,300,lt+86400),ohlcvPool(main.pairAddress,'hour',1,720),curve&&curve!==main?ohlcvPool(curve.pairAddress,'hour',1,720):Promise.resolve([])]);
+    const H=[...life2,...life].sort((x,y)=>x.t-y.t);const D=day1.length>=6?day1:H;
+    let jump=null;for(let i=1;i<D.length;i++){const base=Math.min(...D.slice(Math.max(0,i-12),i).map(x=>x.c));if(D[i].c/base>=2.5){jump={i,base};break}}
+    const pre=jump?D.slice(0,jump.i):D,all=H.length?H:D;let pk=all[0];for(const x of all)if(x.h>pk.h)pk=x;const nowC=main.priceUsd?+main.priceUsd:all[all.length-1]?.c;
+    const baseMc=pre.length?M(median(pre.map(x=>x.c))):null;
+    const path={baseMc,quietMin:jump?Math.round((D[jump.i].t-lt)/60):null,jumpX:jump?+(D[jump.i].c/jump.base).toFixed(1):null,jumpMc:jump?M(D[jump.i].c):null,peakMc:pk?M(pk.h):null,peakAt:pk?.t,hoursToPeak:pk?Math.round((pk.t-lt)/3600):null,nowMc:mcOf(main),fromPeak:pk&&nowC?Math.max(0,1-nowC/pk.h):null};
+    const X=baseMc&&path.peakMc?path.peakMc/baseMc:null;
+    const KA=rc?.knownAccounts||{},real=(rc?.topHolders||[]).filter(h=>{const kk=KA[h.owner]||KA[h.address];return!(kk&&/AMM|LP|POOL|LOCKER/i.test(kk.type||''))});
+    const st={a,sym:main.baseToken.symbol,name:main.baseToken.name,img:main.info?.imageUrl||'',studied:Date.now(),launch,plat:platformOf(main),dev:rc?.creator||null,devToks:(rc?.creatorTokens||[]).length,
+      holders:rc?.totalHolders??null,top1:+(real[0]?.pct||0),top10:+real.slice(0,10).reduce((s2,h)=>s2+(+h.pct||0),0).toFixed(1),ins:rc?.graphInsidersDetected??null,socials:(main.info?.socials||[]).length,paid:!!(main.info?.imageUrl),
+      cw:cw?.t||null,path,x:X?+X.toFixed(1):null,outcome:X==null?'Meh':X>=5?'Winner':X<2?'Dud':'Meh',early:eb.list||[],earlyFull:!!eb.full,earlyErr:eb.err||null};
+    studies=[st,...studies.filter(x=>x.a!==a)].slice(0,150);put('studies',studies);renderLab();
+    addAlert(`🔬 Studied ${st.sym}: ${st.outcome}${st.x?` (${st.x}× from base)`:''}`,`${st.early.length} early buyers saved${eb.err?' (blockchain read failed: add a Helius link in Your rules)':''}. See More → Study lab.`)}
+  catch(e){toast('Study failed: '+(e?.message||e))}finally{studyCoin.busy=false}}
+function labRepeat(){const map=new Map();for(const s2 of studies)for(const b of s2.early||[]){if(s2.dev&&b.w===s2.dev)continue;const m=map.get(b.w)||{w:b.w,win:[],dud:[],meh:[]};(s2.outcome==='Winner'?m.win:s2.outcome==='Dud'?m.dud:m.meh).push({sym:s2.sym,sec:b.sec});map.set(b.w,m)}
+  return[...map.values()].filter(m=>m.win.length+m.dud.length+m.meh.length>=2).sort((x,y)=>(y.win.length-y.dud.length)-(x.win.length-x.dud.length)||y.win.length-x.win.length)}
+function renderLab(){if(!$('#labList'))return;$('#labCount').textContent=studies.length||'';
+  $('#labList').innerHTML=studies.length?studies.map((s2,i)=>{const P=s2.path||{};const oc=s2.outcome==='Winner'?'g':s2.outcome==='Dud'?'r':'y';
+    return`<div class="li" style="align-items:flex-start"><div data-a="${esc(s2.a)}" style="cursor:pointer">${avatar({info:{imageUrl:s2.img}},s2.sym)}</div><div class="grow">
+      <b>${esc(s2.sym)}</b> <button class="pill ${oc}" data-outcome="${i}" title="Tap to change" style="border:0;cursor:pointer">${s2.outcome}${s2.x?' · '+s2.x+'×':''}</button> <span class="pill n">${esc(s2.plat||'')}</span> <small>launched ${ago(Date.now()-s2.launch)} ago</small><br>
+      <small>${P.baseMc?`Base ${usd(P.baseMc)}`:''}${P.quietMin!=null?` for ${P.quietMin>=120?Math.round(P.quietMin/60)+'h':P.quietMin+'m'}`:''}${P.jumpX?` → jumped ${P.jumpX}× to ${usd(P.jumpMc)}`:' · no clear jump'}${P.peakMc?` → peak ${usd(P.peakMc)} after ${P.hoursToPeak}h`:''} → now ${usd(P.nowMc)}${P.fromPeak!=null?` (−${Math.round(P.fromPeak*100)}% from peak)`:''}</small><br>
+      <small class="mute">${s2.holders!=null?s2.holders.toLocaleString()+' holders · ':''}top holder ${s2.top1.toFixed(1)}% · top 10 ${s2.top10}%${s2.ins!=null?` · ${s2.ins} insiders`:''} · dev launched ${s2.devToks} coins · ${s2.socials} socials${s2.cw?' · '+esc(s2.cw):''}</small>
+      <details style="margin-top:4px"><summary class="mute" style="cursor:pointer;font-size:12px">${s2.early.length} first buyers${s2.earlyErr?' (read failed)':''}</summary>${s2.early.map(b=>`<div class="chk" style="font-size:12px"><span>${b.w===s2.dev?'<span class="pill p">Dev</span> ':''}<a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(b.w)}" target="_blank" rel="noopener">${esc(kolOf(b.w)||short(b.w))}</a> <span class="mute">${b.sec!=null?'+'+(b.sec<120?b.sec+'s':Math.round(b.sec/60)+'m'):''} · ${b.pct}%</span></span>${trackBtn(b.w,'Early '+s2.sym)}</div>`).join('')||'<div class="empty">No buyers read. Add a Helius link in Your rules and study again.</div>'}</details></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><button class="x" data-restudy="${esc(s2.a)}">⟳</button><button class="x" data-unstudy="${i}">✕</button></div></div>`}).join(''):'<div class="empty">No studies yet. Tap 🔬 on a watchlist coin or a token page, or paste an address above. Study winners and duds: the lab compares them.</div>';
+  const R=labRepeat();
+  $('#labRepeat').innerHTML=R.length?R.slice(0,15).map(m=>`<div class="li"><div class="grow"><a class="addr" href="https://gmgn.ai/sol/address/${encodeURIComponent(m.w)}" target="_blank" rel="noopener">${esc(kolOf(m.w)||short(m.w))}</a><br><small>${m.win.length?`<span class="up">early in ${m.win.length} winner${m.win.length>1?'s':''}: ${m.win.map(x=>esc(x.sym)).join(', ')}</span>`:''}${m.dud.length?` <span class="down">· ${m.dud.length} dud${m.dud.length>1?'s':''}: ${m.dud.map(x=>esc(x.sym)).join(', ')}</span>`:''}${m.meh.length?` <span class="mute">· ${m.meh.length} other</span>`:''}</small></div>${trackBtn(m.w,'Repeat early '+(m.win[0]?.sym||m.dud[0]?.sym||''))}</div>`).join('')+`<div class="note">Wallets early in several winners are your snipe signal: track them and the wallet tracker alerts you when they buy. Wallets early in duds are often snipers who dump. ${R.filter(m=>m.win.length>=2&&!wallets.some(w=>w.addr===m.w)).length?`<button class="g" id="labTrackAll" style="margin-top:6px">Track all winner wallets</button>`:''}</div>`
+    :'<div class="empty">Study a few coins first. Wallets that show up early in two or more studied coins appear here.</div>';
+  const W=studies.filter(x=>x.outcome==='Winner'),Du=studies.filter(x=>x.outcome==='Dud');const row=(l,f,fmt)=>`<div class="chk"><span class="mute">${l}</span><span><b class="up">${W.length?fmt(median(W.map(f))):'–'}</b> <span class="mute">vs</span> <b class="down">${Du.length?fmt(median(Du.map(f))):'–'}</b></span></div>`;
+  const hm=m=>m==null?'–':m>=120?Math.round(m/60)+'h':Math.round(m)+'m';
+  $('#labPrint').innerHTML=W.length+Du.length?`<div class="chk"><span class="mute">Median of</span><span><b class="up">${W.length} winners</b> vs <b class="down">${Du.length} duds</b></span></div>`+row('Base market cap',x=>x.path?.baseMc,usd)+row('Quiet before the jump',x=>x.path?.quietMin,hm)+row('Jump size',x=>x.path?.jumpX,v=>v==null?'–':v+'×')+row('Hours to peak',x=>x.path?.hoursToPeak,v=>v==null?'–':v+'h')+row('Top 10 hold',x=>x.top10,v=>v==null?'–':v+'%')+row('Linked insiders',x=>x.ins,v=>v==null?'–':v)+row("Dev's other coins",x=>x.devToks,v=>v==null?'–':v)+row('Holders',x=>x.holders,v=>v==null?'–':v.toLocaleString())+'<div class="note">Winner = ran 5×+ from its base, dud = under 2×. Tap the pill on a study to correct it.</div>':'<div class="empty">Study at least one winner and one dud to compare.</div>';
+  $('#labList').querySelectorAll('[data-outcome]').forEach(b=>b.onclick=()=>{const s2=studies[+b.dataset.outcome];s2.outcome={Winner:'Dud',Dud:'Meh',Meh:'Winner'}[s2.outcome];put('studies',studies);renderLab()});
+  $('#labList').querySelectorAll('[data-unstudy]').forEach(b=>b.onclick=()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Sure?';return}studies.splice(+b.dataset.unstudy,1);put('studies',studies);renderLab()});
+  $('#labList').querySelectorAll('[data-restudy]').forEach(b=>b.onclick=()=>studyCoin(b.dataset.restudy));
+  const ta=$('#labTrackAll');if(ta)ta.onclick=()=>{for(const m of labRepeat())if(m.win.length>=2)trackWallet(m.w,'Repeat early '+m.win[0].sym);renderLab()}}
+$('#labForm').onsubmit=e=>{e.preventDefault();const a=$('#labAddr').value.trim();$('#labAddr').value='';studyCoin(a)};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-study]');if(!b)return;e.preventDefault();e.stopPropagation();studyCoin(b.dataset.study)},true);
 function renderWallets(){renderRuggers();renderFollows();const T=renderWallets.tab||'wallets';
   $('#walTabs').innerHTML=[['wallets','Wallets'],['activity','Live activity'],['devs','Devs']].map(([k,n])=>`<button class="chip${T===k?' cur':''}" data-wtab="${k}">${n}${k==='activity'&&walAct.length?' '+Math.min(walAct.length,99):''}</button>`).join('');
   document.querySelectorAll('[data-wtab]').forEach(b=>b.onclick=()=>{renderWallets.tab=b.dataset.wtab;renderWallets()});
