@@ -193,6 +193,8 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="rows" id="trendOut" style="margin-bottom:16px"><div class="empty">Loading…</div></div>
   <div class="hd"><h3>🎯 Early entries <span class="mute" style="font-weight:500;font-size:12px">Pump.fun coins waking up before the big candle</span></h3><form id="eForm" style="display:flex;gap:6px;align-items:center"><input id="eMin" style="width:80px;height:32px" aria-label="Min mcap"><span class="mute">to</span><input id="eMax" style="width:80px;height:32px" aria-label="Max mcap"><button style="height:32px">Set</button></form></div>
   <div class="rows" id="earlyOut" style="margin-bottom:16px"><div class="empty">Scanning…</div></div>
+  <div class="hd"><h3>⚔️ Copy wars <span class="mute" style="font-weight:500;font-size:12px">same coin launched several times, usually only one gets pushed</span></h3><button class="g" id="cwBtn" style="height:32px">⟳ Check</button></div>
+  <div class="card" id="cwOut" style="margin-bottom:16px;padding:6px 14px"><div class="empty">Checking…</div></div>
   <div class="hd"><h3>🧟 Revivals <span class="mute" style="font-weight:500;font-size:12px">old dead coins suddenly waking up</span></h3><button class="g" id="revBtn" style="height:32px">⟳ Check</button></div>
   <div class="rows" id="revOut" style="margin-bottom:16px"><div class="empty">Checking…</div></div>
   <div class="card" style="margin-bottom:12px"><h3>Market sessions <span class="mute" style="font-weight:500" id="sesNote"></span></h3><div class="sesgrid" id="sesGrid"></div></div>
@@ -569,7 +571,7 @@ function bsBar(h){const b=h?.buys||0,s=h?.sells||0,t=b+s;const w=t?Math.round(b/
 const RH='<div class="rh"><span>Token</span><span class="r">Age</span><span class="r">Mcap</span><span class="r">Liq</span><span class="r">Curve</span><span class="r">Vol 24h</span><span class="r">1h</span><span>Buys / sells 1h</span><span>Bots</span><span></span></div>';
 function tokenRow(p,{ch='h1',paid=null,why=false,early=null}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
   return`<div class="tr" data-a="${esc(a)}"${isDumped(p)?' style="opacity:.55"':''}>
-   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length||ladTags(p)?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)} ${ladTags(p)}</div>`:''}${p._j?.list?.length&&(why||ladTags(p))?`<small class="${p._j.lvl==='Watch'?'warn':'down'}" style="white-space:normal">${esc(p._j.list.map(x=>x.t).join(' · '))}</small>`:''}${early?`<div style="margin-top:3px">${early.waking?`<span class="pill g">${early.pill||'🎯 Waking up'}</span> `:''}<small class="up" style="white-space:normal;display:inline">${esc(early.why.join(' · '))}</small></div>`:''}</div></div>
+   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length||ladTags(p)||cwTag(p)?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)} ${ladTags(p)} ${cwTag(p)}</div>`:''}${p._j?.list?.length&&(why||ladTags(p))?`<small class="${p._j.lvl==='Watch'?'warn':'down'}" style="white-space:normal">${esc(p._j.list.map(x=>x.t).join(' · '))}</small>`:''}${early?`<div style="margin-top:3px">${early.waking?`<span class="pill g">${early.pill||'🎯 Waking up'}</span> `:''}<small class="up" style="white-space:normal;display:inline">${esc(early.why.join(' · '))}</small></div>`:''}</div></div>
    <div class="c-age r num mute">${age}</div>
    <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
    <div class="c-liq r num">${liqTxt(p)}</div>
@@ -884,6 +886,30 @@ async function copyWar(p){const sym=p?.baseToken?.symbol,a=p?.baseToken?.address
 function judgeCW(list,a,key){const me=list.find(x=>x.a===a);if(!me)return null;const rivals=list.filter(x=>x.a!==a&&x.mc>=3000&&Math.abs(x.age-me.age)<=72);if(!rivals.length)return null;
   const all=[me,...rivals].sort((x,y)=>y.mc-x.mc),lead=all[0],n=all.length;
   return lead.a===a?{good:true,t:`Leads a copy war: ${n} ${key} coins, this is the biggest`}:{good:false,lead,t:`Copy war: ${n} ${key} coins. The leader (${short(lead.a)}) is at ${usd(lead.mc)}, this one ${usd(me.mc)}. Lagging copies usually die.`}}
+/* ⚔️ copy wars across everything the dashboard sees */
+const CWAR={rows:[],by:{},sent:get('cwSent',{}),at:0,busy:false};
+async function copyWarsCheck(){if(CWAR.busy)return;CWAR.busy=true;try{
+  const pool=[...(scan.rows||[]),...Object.values(TR.cache||{}).flatMap(c=>c.rows||[]),...homePairs,...EARLY.rows.map(x=>x.p)];const g=new Map();
+  for(const p of pool){const sym=(p?.baseToken?.symbol||'').toUpperCase();if(sym.length<2||SKIP.has(p.baseToken.address))continue;const age=p.pairCreatedAt?(Date.now()-p.pairCreatedAt)/36e5:9e9;if(age>48)continue;const m=g.get(sym)||new Map();m.set(p.baseToken.address,p);g.set(sym,m)}
+  const big=m=>Math.max(...[...m.values()].map(p=>mcOf(p)||0));
+  const cands=[...g.entries()].sort((x,y)=>(y[1].size>=2)-(x[1].size>=2)||big(y[1])-big(x[1])).slice(0,14);
+  const out=[];for(const[sym,m]of cands){await copyWar([...m.values()][0]).catch(()=>null);
+    const list=(CW[sym]?.list||[]).filter(x=>x.age<=48&&x.mc>=2000).sort((a,b)=>b.mc-a.mc);if(list.length<3)continue;
+    const ages=list.map(x=>x.age),span=Math.max(...ages)-Math.min(...ages);if(span>24)continue;
+    out.push({sym,list,lead:list[0],second:list[1],pushed:list[0].mc>=3*list[1].mc,span})}
+  out.sort((a,b)=>(b.pushed-a.pushed)||b.lead.mc-a.lead.mc);CWAR.rows=out;CWAR.by={};
+  for(const r of out)r.list.forEach((x,i)=>CWAR.by[x.a]={n:r.list.length,lead:i===0,sym:r.sym,leadA:r.lead.a});
+  for(const r of out){if(!r.pushed||r.lead.age>12||Date.now()-(CWAR.sent[r.sym]||0)<6*3600e3)continue;CWAR.sent[r.sym]=Date.now();
+    addAlert(`⚔️ Copy war: one ${r.sym} is being pushed`,`${r.list.length} copies launched within ${Math.max(1,Math.round(r.span))}h. Leader at ${usd(r.lead.mc)}, next best ${usd(r.second.mc)}. Only the leader usually runs; check it before buying.`)}
+  for(const k in CWAR.sent)if(Date.now()-CWAR.sent[k]>2*864e5)delete CWAR.sent[k];put('cwSent',CWAR.sent)}
+  catch(e){}finally{CWAR.busy=false;CWAR.at=Date.now();renderCW();if(scan.loaded)renderScan();renderEarly()}}
+function renderCW(){const out=$('#cwOut');if(!out)return;const ageTxt=h=>h<1?Math.max(1,Math.round(h*60))+'m':Math.round(h)+'h';
+  out.innerHTML=CWAR.rows.length?CWAR.rows.slice(0,6).map(r=>`<div class="li" style="align-items:flex-start"><div class="grow"><b style="font-size:15px">${esc(r.sym)}</b> <span class="pill r">${r.list.length} copies in ${ageTxt(Math.max(r.span,0.02))}</span> ${r.pushed?'<span class="pill g">1 being pushed</span>':'<span class="pill y">no clear leader yet</span>'}
+      <div style="margin-top:4px"><a href="#" data-a="${esc(r.lead.a)}" style="text-decoration:underline;font-weight:700">Leader ${esc(short(r.lead.a))} · ${usd(r.lead.mc)} · ${ageTxt(r.lead.age)} old →</a></div>
+      <small class="mute">Other copies: ${r.list.slice(1,7).map(x=>`<a href="#" data-a="${esc(x.a)}">${usd(x.mc)}</a>`).join(' · ')}${r.list.length>7?` · +${r.list.length-7} more`:''}</small></div></div>`).join('')+'<div class="note">Groups launch the same coin several times and push one. Only look at the leader; the lagging copies usually die. Checks every 3 minutes.</div>'
+    :`<div class="empty">${CWAR.at?'No copy wars in the coins the dashboard is watching right now.':'Checking…'}</div>`}
+$('#cwBtn').onclick=()=>copyWarsCheck();
+const cwTag=p=>{const c=CWAR.by[p?.baseToken?.address];return c?`<span class="pill ${c.lead?'g':'r'}" title="${c.n} ${esc(c.sym)} copies">${c.lead?'⚔️ Copy leader':'⚔️ Lagging copy'} ×${c.n}</span>`:''};
 /* watchlist verdict: holders, insiders, liquidity, copy war, chart and momentum combined */
 const WV={};
 async function watchVerdict(w,p){const a=w.addr;if(!p)return null;const c=WV[a];if(c&&Date.now()-c.t<180000)return c.v;
@@ -1350,7 +1376,7 @@ const AUTO=()=>S.auto!==false&&!document.hidden;
 
 /* start */
 autoBtn();recapTitle();renderAlerts();devWatch();renderIns();renderKols();fillSettings();renderJournal();route();
-trChips();loadTrending();renderEarly();setTimeout(()=>{if(!scan.loaded)scanNow()},4000);setTimeout(revCheck,9000);setInterval(()=>{if(AUTO())revCheck()},300000);majors();trending();runners();refreshWatch();loadNews();checkWallets();
+trChips();loadTrending();renderEarly();setTimeout(()=>{if(!scan.loaded)scanNow()},4000);setTimeout(revCheck,9000);setTimeout(copyWarsCheck,14000);setInterval(()=>{if(AUTO())copyWarsCheck()},180000);setInterval(()=>{if(AUTO())revCheck()},300000);majors();trending();runners();refreshWatch();loadNews();checkWallets();
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#markets'&&Date.now()%120000<60000)loadMarkets();majors();refreshWatch();if(location.hash==='#list')renderPortfolio()},60000);
 setInterval(()=>{if(AUTO()&&location.hash!=='#trenches')scanNow()},60000);
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#trenches')scanNow();if(location.hash==='#token'&&curTok)lookup(curTok,true)},30000);
