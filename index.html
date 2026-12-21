@@ -485,10 +485,28 @@ function earlyScore(p){const mc=mcOf(p)||0;if(!p||!isPumpTok(p)||mc<EARLY.min||m
   if(n5>=4&&avg5>=30){s+=1;why.push(`Real-size buys (avg ${usd(avg5)})`)}else if(n5>=20&&avg5<12){s-=2;why.push('Tiny bot buys')}
   if(scan.paid?.has(p.baseToken.address)){s+=1;why.push('DEX paid')}
   if((p.info?.socials||[]).length){s+=1;why.push('Has socials')}
+  const bu=BURST.hit[p.baseToken.address];if(bu&&Date.now()-bu.t<20*60000){s+=2;why.unshift(`Copy-buy burst ${ago(Date.now()-bu.t)} ago: ${bu.n} buys of ~${bu.sol.toFixed(2)} SOL in ${bu.secs}s`)}
   return{s,why,waking,age}}
+/* copy-buy burst: many same-size buys from different wallets within seconds = a copy-trade crowd arriving */
+const BURST={ws:null,keys:[],trades:{},hit:{},sent:{}};
+function burstWatch(){const want=AUTO()?EARLY.rows.map(x=>x.p.baseToken.address).slice(0,8):[];
+  if(!want.length){if(BURST.ws){BURST.ws.onclose=null;try{BURST.ws.close()}catch(e){}BURST.ws=null;BURST.keys=[]}return}
+  const send=(m,k)=>{if(k.length&&BURST.ws?.readyState===1)BURST.ws.send(JSON.stringify({method:m,keys:k}))};
+  if(!BURST.ws){try{BURST.ws=new WebSocket('wss://pumpportal.fun/api/data')}catch(e){return}BURST.keys=[];
+    BURST.ws.onopen=()=>{BURST.keys=[];burstWatch()};BURST.ws.onclose=()=>{BURST.ws=null;BURST.keys=[];setTimeout(burstWatch,60000)};BURST.ws.onmessage=burstMsg;return}
+  if(BURST.ws.readyState!==1)return;
+  send('unsubscribeTokenTrade',BURST.keys.filter(k=>!want.includes(k)));send('subscribeTokenTrade',want.filter(k=>!BURST.keys.includes(k)));BURST.keys=want}
+function burstMsg(e){let d;try{d=JSON.parse(e.data)}catch(x){return}if(d?.txType!=='buy'||!d.mint||!(d.solAmount>=0.2))return;
+  const now=Date.now(),L=(BURST.trades[d.mint]=(BURST.trades[d.mint]||[]).filter(x=>now-x.t<15000));L.push({t:now,w:d.traderPublicKey,sol:+d.solAmount});
+  const byW=new Map();for(const x of L)if(!byW.has(x.w))byW.set(x.w,x);const xs=[...byW.values()];if(xs.length<5)return;
+  const sorted=xs.map(x=>x.sol).sort((a,b)=>a-b),med=sorted[sorted.length>>1];const same=xs.filter(x=>Math.abs(x.sol-med)<=med*0.08);
+  if(same.length<5||now-(BURST.sent[d.mint]||0)<10*60000)return;BURST.sent[d.mint]=now;
+  const secs=Math.max(1,Math.round((Math.max(...same.map(x=>x.t))-Math.min(...same.map(x=>x.t)))/1000));
+  BURST.hit[d.mint]={t:now,n:same.length,sol:med,secs};const row=EARLY.rows.find(x=>x.p.baseToken.address===d.mint);const sym=row?.p.baseToken.symbol||short(d.mint);
+  addAlert(`⚡ Copy-buy burst on ${sym}`,`${same.length} different wallets bought ~${med.toFixed(2)} SOL each within ${secs}s. The crowd is arriving: if you're not in yet, you may be their exit.`);earlyCheck()}
 function earlyCheck(){const list=(scan.rows||[]).map(p=>({p,e:earlyScore(p)})).filter(x=>x.e&&x.e.s>=2).sort((a,b)=>(b.e.waking-a.e.waking)||(b.e.s-a.e.s)).slice(0,8);EARLY.rows=list;
   for(const{p,e}of list){const a=p.baseToken.address;if(e.waking&&e.s>=4&&Date.now()-(EARLY.sent[a]||0)>2*3600e3){EARLY.sent[a]=Date.now();addAlert(`🎯 Early entry: ${p.baseToken.symbol} at ${usd(mcOf(p))}`,e.why.join(' · ')+'. Check it before buying.')}}
-  for(const k in EARLY.sent)if(Date.now()-EARLY.sent[k]>864e5)delete EARLY.sent[k];put('earlySent',EARLY.sent);renderEarly()}
+  for(const k in EARLY.sent)if(Date.now()-EARLY.sent[k]>864e5)delete EARLY.sent[k];put('earlySent',EARLY.sent);renderEarly();burstWatch()}
 function renderEarly(){const out=$('#earlyOut');if(!out)return;$('#eMin').value=EARLY.min>=1e3?EARLY.min/1e3+'k':EARLY.min;$('#eMax').value=EARLY.max/1e3+'k';
   out.innerHTML=EARLY.rows.length?RH+EARLY.rows.map(({p,e})=>tokenRow(p,{early:e})).join(''):`<div class="empty">${scan.loaded?`No Pump.fun coins between ${usd(EARLY.min)} and ${usd(EARLY.max)} are waking up right now. This checks every minute and alerts you when one does.`:'Scanning…'}</div>`}
 $('#eForm').onsubmit=e=>{e.preventDefault();const a=parseMc($('#eMin').value),b=parseMc($('#eMax').value);if(a==null||!b||b<=a){toast('Enter a range like 12k to 40k');return}EARLY.min=a;EARLY.max=b;put('eMin',a);put('eMax',b);earlyCheck();toast(`Early entries: ${usd(a)} to ${usd(b)}`)};
