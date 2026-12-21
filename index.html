@@ -877,10 +877,10 @@ async function runners(){try{const [top,latest,prof]=await Promise.all([j('https
   catch(e){$('#runners').innerHTML=$('#rugs').innerHTML='<div class="empty">DexScreener unavailable right now.</div>'}}
 /* copy war: same ticker launched several times; only the leader tends to run */
 const CW={};
-async function copyWar(p){const sym=p?.baseToken?.symbol,a=p?.baseToken?.address;if(!sym||!a)return null;const key=sym.toUpperCase();const c=CW[key];if(c&&Date.now()-c.t<300000)return judgeCW(c.list,a,key);
+async function copyWar(p){const sym=p?.baseToken?.symbol,a=p?.baseToken?.address;if(!sym||!a)return null;const key=sym.toUpperCase();const c=CW[key];if(c&&Date.now()-c.t<300000){const me=c.list.find(x=>x.a===a);if(me)me.mc=mcOf(p)||me.mc;return judgeCW(c.list,a,key)}
   const r=await j('https://api.dexscreener.com/latest/dex/search?q='+encodeURIComponent(sym)).catch(()=>null);const by=new Map();
   for(const x of(r?.pairs||[])){if(x.chainId!=='solana'||(x.baseToken?.symbol||'').toUpperCase()!==key)continue;const ad=x.baseToken.address,mc=mcOf(x)||0,cur=by.get(ad);if(!cur||mc>cur.mc)by.set(ad,{a:ad,mc,liq:x.liquidity?.usd||0,age:x.pairCreatedAt?(Date.now()-x.pairCreatedAt)/36e5:9e9})}
-  if(!by.has(a))by.set(a,{a,mc:mcOf(p)||0,liq:p.liquidity?.usd||0,age:p.pairCreatedAt?(Date.now()-p.pairCreatedAt)/36e5:9e9});
+  by.set(a,{a,mc:mcOf(p)||0,liq:p.liquidity?.usd||0,age:p.pairCreatedAt?(Date.now()-p.pairCreatedAt)/36e5:9e9});
   const list=[...by.values()];CW[key]={t:Date.now(),list};return judgeCW(list,a,key)}
 function judgeCW(list,a,key){const me=list.find(x=>x.a===a);if(!me)return null;const rivals=list.filter(x=>x.a!==a&&x.mc>=3000&&Math.abs(x.age-me.age)<=72);if(!rivals.length)return null;
   const all=[me,...rivals].sort((x,y)=>y.mc-x.mc),lead=all[0],n=all.length;
@@ -902,7 +902,7 @@ async function watchVerdict(w,p){const a=w.addr;if(!p)return null;const c=WV[a];
   if(cw)(cw.good?good:bad).push(cw.t);
   const J=judge([...cheapSignals(p),...hourSignals(hd,p)]);for(const x of J.list){if(x.w>=3||x.rug)bad.push(x.t);else if(x.w>=2)warn.push(x.t);else if(x.k==='floor')good.push(x.t)}
   const v=p.volume||{},t1h=p.txns?.h1||{};if((v.h6||0)>10000&&(v.h1||0)<0.05*(v.h6||0))warn.push(`Volume dying: ${usd(v.h1)} in the last hour vs ${usd(v.h6)} in 6h`);
-  if(hd&&hd.length>8){const k=(mcOf(p)||0)/(+p.priceUsd||1),last=hd.slice(-24);let jump=null;for(let i=1;i<last.length;i++){const base=Math.min(...last.slice(Math.max(0,i-6),i).map(x=>x.l));if(last[i].h/base>=2){jump={i,base,peak:Math.max(...last.slice(i).map(x=>x.h))}}}
+  if(hd&&hd.length>8){const k=(mcOf(p)||0)/(+p.priceUsd||1),last=hd.slice(-24);let jump=null;for(let i=1;i<last.length;i++){const base=Math.min(...last.slice(Math.max(0,i-6),i).map(x=>x.l));if(last[i].h/base>=2){jump={i,base,peak:Math.max(...last.slice(i).map(x=>x.h))};break}}
     if(jump&&last.length-jump.i>=3){const lowAfter=Math.min(...last.slice(jump.i+1).map(x=>x.l));if(lowAfter>=jump.peak*0.75)good.push(`Holding its jump: ${usd(jump.base*k)} → ${usd(jump.peak*k)}, lows stayed above ${usd(lowAfter*k)}`);else if(lowAfter<=jump.base*1.3)bad.push('Gave back its whole jump')}}
   if((t1h.buys||0)+(t1h.sells||0)>=20&&(t1h.sells||0)>2*(t1h.buys||1))warn.push(`Sellers in control: ${t1h.buys||0} buys vs ${t1h.sells} sells in 1h`);
   const lvl=bad.length?'Avoid':good.length>=3&&!warn.length?'Good':good.length>=2&&warn.length<=1?'Promising':'Mixed';
