@@ -191,6 +191,8 @@ label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
   <div class="hd"><h2 id="recapTitle">Recap</h2><button class="g" id="homeRefresh">⟳ Refresh</button><div class="stats" id="majors" style="flex:1;max-width:560px"></div></div>
   <div class="hd"><h3>🔥 Trending on Solana</h3><div class="chips" id="trChips"></div></div>
   <div class="rows" id="trendOut" style="margin-bottom:16px"><div class="empty">Loading…</div></div>
+  <div class="hd"><h3>🎯 Early entries <span class="mute" style="font-weight:500;font-size:12px">Pump.fun coins waking up before the big candle</span></h3><form id="eForm" style="display:flex;gap:6px;align-items:center"><input id="eMin" style="width:80px;height:32px" aria-label="Min mcap"><span class="mute">to</span><input id="eMax" style="width:80px;height:32px" aria-label="Max mcap"><button style="height:32px">Set</button></form></div>
+  <div class="rows" id="earlyOut" style="margin-bottom:16px"><div class="empty">Scanning…</div></div>
   <div class="card" style="margin-bottom:12px"><h3>Market sessions <span class="mute" style="font-weight:500" id="sesNote"></span></h3><div class="sesgrid" id="sesGrid"></div></div>
   <div class="hd"><h3>Top runners on Solana · 24h</h3><a class="btn g" href="#trenches">Open trenches</a></div>
   <div class="rows" id="runners"><div class="empty">Loading…</div></div>
@@ -469,12 +471,35 @@ async function deepCheck(rows){await runPool(rows,4,async p=>{const cheap=cheapS
 async function chartCheck(addr,p){const box=$('#ladBox');if(!box||!p)return;if(!box.innerHTML)box.innerHTML='<div class="loading">Checking the chart for ladders and fake volume…</div>';
   const cd=await candles(p);if(curTok!==addr||!$('#ladBox'))return;const J=judge([...cheapSignals(p),...chartSignals(cd)]);
   $('#ladBox').innerHTML=`<h3 style="margin-bottom:6px">Chart check <span class="pill ${judgeCls(J.lvl)}">${J.lvl}</span></h3>${J.list.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${J.list.map(x=>`<span class="pill ${x.w>=2?'r':'y'}">${esc(x.t)}</span>`).join('')}</div>`:'<p class="up" style="margin:0">No ladder, fake-volume or dump pattern in the last 90 minutes.</p>'}${cd?'':'<div class="note">Minute candles aren\'t available for this pool, so only trade counts were checked.</div>'}`}
+/* early entry: Pump.fun coins in the low-mcap zone waking up before the god candle */
+const EARLY={min:get('eMin',12000),max:get('eMax',40000),sent:get('earlySent',{}),rows:[]};
+function earlyScore(p){const mc=mcOf(p)||0;if(!p||!isPumpTok(p)||mc<EARLY.min||mc>EARLY.max)return null;
+  const age=p.pairCreatedAt?(Date.now()-p.pairCreatedAt)/60000:null;if(age==null||age<15||age>2880)return null;
+  if(judge(cheapSignals(p)).hide)return null;if(ruggers&&p.devAddr&&ruggers[p.devAddr])return null;
+  const ch=p.priceChange||{},v=p.volume||{},t5=p.txns?.m5||{};if((ch.h1??0)<=-25||(ch.h6??0)<=-45)return null;
+  const why=[];let s=0;const n5=(t5.buys||0)+(t5.sells||0),avg5=n5?(v.m5||0)/n5:0,base=(v.h1||0)/12;
+  const waking=(v.m5||0)>=Math.max(300,3*base)&&(ch.m5??0)>=5&&(t5.buys||0)>(t5.sells||0);
+  if(waking){s+=3;why.push(`Waking up: 5m volume ${base>0?Math.round(v.m5/base)+'× normal':'jump'}, +${Math.round(ch.m5)}% in 5m`)}
+  else if((ch.m5??0)>=3&&n5>=5&&(t5.buys||0)>=1.5*(t5.sells||0)){s+=1;why.push('Buyers stepping in')}
+  if(age>=60&&(ch.h6??ch.h1??0)>-20&&(ch.h6??0)<200){s+=1;why.push(`Held its floor, ${ago(age*60000)} old`)}
+  if(n5>=4&&avg5>=30){s+=1;why.push(`Real-size buys (avg ${usd(avg5)})`)}else if(n5>=20&&avg5<12){s-=2;why.push('Tiny bot buys')}
+  if(scan.paid?.has(p.baseToken.address)){s+=1;why.push('DEX paid')}
+  if((p.info?.socials||[]).length){s+=1;why.push('Has socials')}
+  return{s,why,waking,age}}
+function earlyCheck(){const list=(scan.rows||[]).map(p=>({p,e:earlyScore(p)})).filter(x=>x.e&&x.e.s>=2).sort((a,b)=>(b.e.waking-a.e.waking)||(b.e.s-a.e.s)).slice(0,8);EARLY.rows=list;
+  for(const{p,e}of list){const a=p.baseToken.address;if(e.waking&&e.s>=4&&Date.now()-(EARLY.sent[a]||0)>2*3600e3){EARLY.sent[a]=Date.now();addAlert(`🎯 Early entry: ${p.baseToken.symbol} at ${usd(mcOf(p))}`,e.why.join(' · ')+'. Check it before buying.')}}
+  for(const k in EARLY.sent)if(Date.now()-EARLY.sent[k]>864e5)delete EARLY.sent[k];put('earlySent',EARLY.sent);renderEarly()}
+function renderEarly(){const out=$('#earlyOut');if(!out)return;$('#eMin').value=EARLY.min>=1e3?EARLY.min/1e3+'k':EARLY.min;$('#eMax').value=EARLY.max/1e3+'k';
+  out.innerHTML=EARLY.rows.length?RH+EARLY.rows.map(({p,e})=>tokenRow(p,{early:e})).join(''):`<div class="empty">${scan.loaded?`No Pump.fun coins between ${usd(EARLY.min)} and ${usd(EARLY.max)} are waking up right now. This checks every minute and alerts you when one does.`:'Scanning…'}</div>`}
+$('#eForm').onsubmit=e=>{e.preventDefault();const a=parseMc($('#eMin').value),b=parseMc($('#eMax').value);if(a==null||!b||b<=a){toast('Enter a range like 12k to 40k');return}EARLY.min=a;EARLY.max=b;put('eMin',a);put('eMax',b);earlyCheck();toast(`Early entries: ${usd(a)} to ${usd(b)}`)};
+const CABAL=[['Cabal distributor (BROK)','Eu1KU118rGQEAMnV5uXojfdx6nhozSgNr4Fhxi2suxHB'],['Cabal funder (BROK)','fDe1tgiV93gdfaRENm5EUZgJHyeqrBPgEGzDU9RuALD'],['Cabal BROK #1','5FG8SAT5D3tS9UkJXpw4LbtZtTd2dWQ4oU9GXoQEJZ8b'],['Cabal BROK holder','HaRhcfCb9kcTb3VkduMD2RtEqE3u3eG8CQuU6hif24m'],['Cabal fed wallet 1','AfF3YPLnXH8JhVgkcBQ8atxaJif1DMPrp4xJwZVURbgf'],['Cabal fed wallet 2','8M1HHQQHKsrsSHbYd7dssPkF6UrXemHNtrYSiRDK8rP7'],['Cabal BROK holder 2','DncW2ii8EFhGyCLBLWbv56QdaE3D37H8RsMLxSMXngRz'],['Cabal CHEESE #1','Ho1L4uuE92Pbo7JeznWb9UwakqL5KZXBhaehEuxHJC1H']];
+if(!get('cabalSeed1',false)){let n=0;for(const[name,a]of CABAL)if(!wallets.some(w=>w.addr===a)){wallets.push({addr:a,name,seen:[]});n++}put('wallets',wallets);put('cabalSeed1',true);if(n)setTimeout(()=>toast(`Added ${n} cabal wallets to your wallet tracker`),1500)}
 function bsBar(h){const b=h?.buys||0,s=h?.sells||0,t=b+s;const w=t?Math.round(b/t*100):50;return`<div class="bsn num"><span class="up">${b}</span><span class="down">${s}</span></div><div class="bs"><i style="width:${w}%"></i></div>`}
 
 const RH='<div class="rh"><span>Token</span><span class="r">Age</span><span class="r">Mcap</span><span class="r">Liq</span><span class="r">Curve</span><span class="r">Vol 24h</span><span class="r">1h</span><span>Buys / sells 1h</span><span>Bots</span><span></span></div>';
-function tokenRow(p,{ch='h1',paid=null,why=false}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
+function tokenRow(p,{ch='h1',paid=null,why=false,early=null}={}){const a=p.baseToken.address,sym=p.baseToken.symbol,b=botScore(p),h=p.txns?.h1||{};const age=p.pairCreatedAt?ago(Date.now()-p.pairCreatedAt):'–';
   return`<div class="tr" data-a="${esc(a)}"${isDumped(p)?' style="opacity:.55"':''}>
-   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length||ladTags(p)?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)} ${ladTags(p)}</div>`:''}${why&&p._j?.list?.length?`<small class="down" style="white-space:normal">${esc(p._j.list.map(x=>x.t).join(' · '))}</small>`:''}</div></div>
+   <div class="c-tk tk">${avatar(p,sym)}<div><b>${esc(sym)} ${platTag(p)} ${paid===true?'<span class="pill g">DEX paid</span>':paid===false?'<span class="pill n">Not paid</span>':''}</b><small>${esc(p.baseToken.name)}</small>${quickFlags(p).length||ladTags(p)?`<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">${flagTags(p)} ${ladTags(p)}</div>`:''}${why&&p._j?.list?.length?`<small class="down" style="white-space:normal">${esc(p._j.list.map(x=>x.t).join(' · '))}</small>`:''}${early?`<div style="margin-top:3px">${early.waking?'<span class="pill g">🎯 Waking up</span> ':''}<small class="up" style="white-space:normal;display:inline">${esc(early.why.join(' · '))}</small></div>`:''}</div></div>
    <div class="c-age r num mute">${age}</div>
    <div class="c-mc r"><b class="num">${usd(mcOf(p))}</b>${ch==='h24'?`<div style="font-size:12px">${pct(p.priceChange?.h24)}</div>`:''}</div>
    <div class="c-liq r num">${liqTxt(p)}</div>
@@ -967,7 +992,7 @@ scan.plat=get('plat','all');
 const STAGES=[['all','All'],['curve','Bonding curve'],['near','Near graduation 80%+'],['grad','Graduated, liq 5K+']];
 const RANGES=[['Under 10K',0,10000],['10K–50K',10000,50000],['20K–30K',20000,30000],['30K–100K',30000,100000],['100K–1M',100000,1000000]];
 scan.hideDump=get('hideFake',true);
-const SORTS=[['new','Newest'],['mc','Mcap'],['vol','Volume'],['liq','Liquidity'],['curve','Curve %'],['ch','1h change'],['buys','Most buys']];
+const SORTS=[['early','🎯 Early entry'],['new','Newest'],['mc','Mcap'],['vol','Volume'],['liq','Liquidity'],['curve','Curve %'],['ch','1h change'],['buys','Most buys']];
 function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button class="chip${S.min===a&&S.max===b?' cur':''}" data-r="${a},${b}">${n}</button>`).join('')+(RANGES.some(r=>r[1]===S.min&&r[2]===S.max)?'':`<button class="chip cur">${usd(S.min)}–${usd(S.max)}</button>`);
   $('#platChips').innerHTML=['all',...Object.keys(PLATS)].map(k=>{const n=k==='all'?'All launchpads':k;const cnt=k==='all'?scan.rows.length:scan.rows.filter(p=>platformOf(p)===k).length;return(k==='all'||cnt)?`<button class="chip${scan.plat===k?' cur':''}" data-plat="${esc(k)}">${esc(n)} <span class="dim">${cnt}</span></button>`:''}).join('');
   $('#platChips').querySelectorAll('[data-plat]').forEach(b=>b.onclick=()=>{scan.plat=b.dataset.plat;put('plat',scan.plat);renderChips();renderScan()});
@@ -981,17 +1006,18 @@ function renderChips(){$('#rangeChips').innerHTML=RANGES.map(([n,a,b])=>`<button
   $('#sortChips').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{scan.sort=b.dataset.s;renderChips();renderScan()})}
 function fillMc(){$('#mcMin').value=S.min>=1e3?(S.min>=1e6?S.min/1e6+'m':S.min/1e3+'k'):S.min;$('#mcMax').value=S.max>=1e6?S.max/1e6+'m':S.max/1e3+'k'}
 $('#mcForm').onsubmit=e=>{e.preventDefault();const a=$('#mcMin').value.trim()===''?0:parseMc($('#mcMin').value),b=parseMc($('#mcMax').value);if(a==null||!b||b<=a){toast('Enter a max bigger than the min, e.g. 0 to 10k');return}S.min=a;S.max=b;put('settings',S);fillSettings();renderChips();renderScan();toast(`Showing ${usd(a)} to ${usd(b)}`)};
-function renderScan(){fillMc();const f={new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,curve:p=>curveOf(p)??-1,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
+function renderScan(){fillMc();const f={early:p=>{const e=earlyScore(p);return e?e.s+(e.waking?10:0):-99},new:p=>p.pairCreatedAt||0,mc:p=>mcOf(p)||0,vol:p=>p.volume?.h24||0,curve:p=>curveOf(p)??-1,liq:p=>p.liquidity?.usd||0,ch:p=>p.priceChange?.h1||0,buys:p=>p.txns?.h1?.buys||0}[scan.sort];
   const rows=scan.rows.filter(p=>{const mc=mcOf(p);if(mc==null||mc<S.min||mc>S.max)return false;if(scan.plat!=='all'&&platformOf(p)!==scan.plat)return false;p._j=judge(cheapSignals(p));if(scan.hideDump&&p._j.hide)return false;const pd=scan.paid.has(p.baseToken.address);if(scan.src==='paid'&&!pd)return false;if(scan.src==='free'&&pd)return false;if(scan.stage==='curve')return onCurve(p);if(scan.stage==='near'){const c=curvePct(p);return c!=null&&c>=80}if(scan.stage==='grad')return (p.liquidity?.usd||0)>=5000;return onCurve(p)||(p.liquidity?.usd||0)>0}).sort((a,b)=>f(b)-f(a));
   $('#scanOut').innerHTML=rows.length?RH+rows.map(p=>tokenRow(p,{paid:scan.paid.has(p.baseToken.address)})).join(''):`<div class="empty">No fresh tokens between ${usd(S.min)} and ${usd(S.max)} right now (${scan.rows.length} checked). Try a wider range; it refreshes every minute.</div>`}
 async function scanNow(){if(scan.busy)return;scan.busy=true;scan.loaded=true;renderChips();
   try{const gt=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
    const tp=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?duration=1h&page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
-   const fresh=Date.now()-(scan.gAt||0)>180000;const [prof,latest,top,...gpages]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),...(fresh?[gt(1),gt(2),tp(1)]:[])]);
+   const pf=n=>j(`https://api.geckoterminal.com/api/v2/networks/solana/dexes/pump-fun/pools?sort=h24_tx_count_desc&page=${n}`).then(d=>(d.data||[]).map(x=>String(x.relationships?.base_token?.data?.id||'').replace(/^solana_/,''))).catch(()=>[]);
+   const fresh=Date.now()-(scan.gAt||0)>180000;const [prof,latest,top,...gpages]=await Promise.all([j('https://api.dexscreener.com/token-profiles/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/latest/v1').catch(()=>[]),j('https://api.dexscreener.com/token-boosts/top/v1').catch(()=>[]),...(fresh?[gt(1),gt(2),tp(1),pf(1)]:[])]);
    if(fresh){const g=gpages.flat();if(g.length){scan.gAddr=g;scan.gAt=Date.now()}}
    const paidA=[...prof,...latest,...top].filter(x=>x.chainId==='solana').map(x=>x.tokenAddress);scan.paid=new Set(paidA);
    const freeA=[...(scan.gAddr||[]),...live.items.new.map(i=>i.mint)].filter(a=>isAddr(a)&&!SKIP.has(a));
-   const m=await dsTokens([...paidA.slice(0,120),...freeA.slice(0,150)]);scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderChips();renderScan();
+   const m=await dsTokens([...paidA.slice(0,120),...freeA.slice(0,150)]);scan.rows=Object.values(m);if(!scan.rows.length)throw 0;renderChips();renderScan();earlyCheck();
    $('#scanTime').textContent=`Updated ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${scan.rows.length} tokens checked`}
   catch(e){$('#scanOut').innerHTML='<div class="empty">Token data unavailable right now.</div>'}finally{scan.busy=false}}
 $('#scanBtn').onclick=scanNow;
@@ -1154,8 +1180,9 @@ const AUTO=()=>S.auto!==false&&!document.hidden;
 
 /* start */
 autoBtn();recapTitle();renderAlerts();devWatch();renderIns();renderKols();fillSettings();renderJournal();route();
-trChips();loadTrending();majors();trending();runners();refreshWatch();loadNews();checkWallets();
+trChips();loadTrending();renderEarly();setTimeout(()=>{if(!scan.loaded)scanNow()},4000);majors();trending();runners();refreshWatch();loadNews();checkWallets();
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#markets'&&Date.now()%120000<60000)loadMarkets();majors();refreshWatch();if(location.hash==='#list')renderPortfolio()},60000);
+setInterval(()=>{if(AUTO()&&location.hash!=='#trenches')scanNow()},60000);
 setInterval(()=>{if(!AUTO())return;if(location.hash==='#trenches')scanNow();if(location.hash==='#token'&&curTok)lookup(curTok,true)},30000);
 setInterval(()=>{if(AUTO())checkWallets()},120000);
 setInterval(()=>{if(AUTO()){runners();trending()}},300000);
